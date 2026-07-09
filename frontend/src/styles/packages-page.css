@@ -1,0 +1,492 @@
+/* =======================================================
+   veda Travels - Packages Page and Modal Enquiry Form
+   Matches the exact UI from vedatravels.org/packages
+   ======================================================= */
+
+.veda-packages-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 24px;
+}
+
+/* === Sidebar Filter === */
+.veda-sidebar {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  height: fit-content;
+}
+
+.veda-sidebar-header {
+  background: #f1f5f9;
+  padding: 12px 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.veda-sidebar-title {
+  color: #166534;
+  font-weight: 700;
+  font-size: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.veda-filter-section {
+  padding: 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.veda-filter-section:last-child {
+  border-bottom: none;
+}
+
+.veda-filter-label {
+  font-weight: 700;
+  font-size: 14px;
+  color: #334155;
+  margin-bottom: 12px;
+  display: block;
+}
+
+.veda-checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.veda-checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #475569;
+  cursor: pointer;
+}
+
+.veda-checkbox-item input {
+  cursor: pointer;
+  accent-color: #166534;
+}
+
+/* === Main Results Area === */
+.veda-results-area {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.veda-results-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 12px;
+}
+
+.veda-results-title {
+  font-size: 24px;
+  font-weight: 700;
+  color: #166534;
+}
+
+.veda-results-count {
+  font-size: 13px;
+  color: #c27d1d;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.veda-sort-select {
+  border: 1px solid #cbd5e1;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: #475569;
+  outline: none;
+  background: #fff;
+}
+
+/* Package List Items */
+.veda-package-list-card {
+  display: grid;
+  grid-template-columns: 240px 1fr 200px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  transition: box-shadow 0.2s ease;
+}
+
+.veda-package-list-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.veda-card-img-wrapper {
+  position: relative;
+  height: 100%;
+  min-height: 160px;
+}
+
+.veda-card-img-wrapper img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.veda-fixed-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: #166534;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 2px;
+}
+
+.veda-card-content {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  border-right: 1px dashed #e2e8f0;
+}
+
+.veda-card-pkg-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 6px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.veda-card-pkg-name:hover {
+  color: #166534;
+}
+
+.veda-duration-badge {
+  font-size: 11px;
+  color: #166534;
+  font-weight: 600;
+  margin-bottom: 8px;
+  display: block;
+}
+
+.veda-theme-tag {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 11px;
+  padding: 4px 12px;
+  border-radius: 20px;
+  width: fit-content;
+  margin-bottom: 12px;
+  font-weight: 500;
+}
+
+.veda-places-info {
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.veda-places-info strong {
+  color: #0f172a;
+}
+
+/* Right Price/Action Container */
+.veda-card-action-box {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  background: #fafafa;
+}
+
+.veda-price-box {
+  border: 1px solid #cbd5e1;
+  padding: 8px 16px;
+  border-radius: 4px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 14px;
+  color: #166534;
+  width: 100%;
+}
+
+.veda-enquire-btn {
+  background: #166534;
+  color: #fff;
+  border: none;
+  padding: 8px 24px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  width: 100%;
+  text-align: center;
+}
+
+.veda-enquire-btn:hover {
+  background: #14532d;
+}
+
+/* === Modal Overlay and Form === */
+.veda-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-blur: 4px;
+  padding: 16px;
+}
+
+.veda-modal-container {
+  background: #fff;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 800px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+  animation: veda-modal-show 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes veda-modal-show {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.veda-modal-header {
+  padding: 24px 24px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.veda-modal-header-left {
+  flex: 1;
+}
+
+.veda-modal-title {
+  font-size: 26px;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 8px;
+}
+
+.veda-modal-subtitle {
+  font-size: 14px;
+  color: #c27d1d;
+  font-weight: 600;
+}
+
+.veda-modal-subtitle span {
+  font-size: 12px;
+  background: #fef3c7;
+  color: #b45309;
+  padding: 2px 8px;
+  border-radius: 4px;
+  margin-left: 10px;
+  font-weight: 700;
+}
+
+.veda-back-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #1e293b;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  border: 1px solid #cbd5e1;
+  transition: all 0.2s ease;
+}
+
+.veda-back-btn:hover {
+  background: #f1f5f9;
+}
+
+.veda-back-icon {
+  background: #166534;
+  color: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+/* Modal Form Fields */
+.veda-modal-body {
+  padding: 24px;
+  max-height: 75vh;
+  overflow-y: auto;
+}
+
+.veda-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.veda-modal-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.veda-modal-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.veda-modal-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 6px;
+}
+
+.veda-modal-input {
+  height: 40px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 0 12px;
+  font-size: 13px;
+  outline: none;
+  background: #fff;
+  transition: border-color 0.2s;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.veda-modal-input:focus {
+  border-color: #166534;
+}
+
+.veda-modal-textarea {
+  min-height: 80px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  outline: none;
+  resize: vertical;
+}
+
+.veda-modal-textarea:focus {
+  border-color: #166534;
+}
+
+/* Radio Group */
+.veda-radio-group {
+  display: flex;
+  gap: 20px;
+  margin-top: 8px;
+}
+
+.veda-radio-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #334155;
+  cursor: pointer;
+}
+
+.veda-radio-item input {
+  cursor: pointer;
+  accent-color: #166534;
+}
+
+.veda-modal-submit-btn {
+  background: #e67e22;
+  color: #fff;
+  border: none;
+  padding: 12px 32px;
+  border-radius: 6px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s;
+  width: fit-content;
+  align-self: flex-start;
+  margin-top: 10px;
+}
+
+.veda-modal-submit-btn:hover {
+  background: #d35400;
+}
+
+/* Responsive grid layouts */
+@media (max-width: 900px) {
+  .veda-packages-container {
+    grid-template-columns: 1fr;
+  }
+
+  .veda-package-list-card {
+    grid-template-columns: 200px 1fr;
+  }
+
+  .veda-card-action-box {
+    grid-column: span 2;
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 12px 16px;
+  }
+
+  .veda-price-box {
+    width: auto;
+  }
+
+  .veda-enquire-btn {
+    width: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .veda-package-list-card {
+    grid-template-columns: 1fr;
+  }
+
+  .veda-card-action-box {
+    grid-column: span 1;
+    flex-direction: column;
+  }
+
+  .veda-price-box,
+  .veda-enquire-btn {
+    width: 100%;
+  }
+
+  .veda-modal-row {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}

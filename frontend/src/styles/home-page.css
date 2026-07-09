@@ -1,0 +1,485 @@
+/* ==========================================================
+   veda Travels - Tourradar Style Homepage
+   Matches exact UI structure from Tourradar homepage
+   ========================================================== */
+
+.tourradar-home-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+/* === Hero Banner (Mega Sale) === */
+.tourradar-hero-banner {
+  background: linear-gradient(to bottom, #fcf2ef 0%, #ffffff 100%);
+  border-radius: 20px;
+  padding: 60px 40px;
+  text-align: center;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  box-shadow: none;
+}
+
+.tourradar-hero-tag {
+  background: #2d3748;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 16px;
+  border-radius: 20px;
+  width: fit-content;
+  text-transform: uppercase;
+}
+
+.tourradar-hero-title {
+  font-size: 54px;
+  font-weight: 800;
+  color: #1a202c;
+  margin: 0;
+  letter-spacing: -1px;
+}
+
+.tourradar-hero-subtitle {
+  font-size: 15px;
+  color: #4a5568;
+  margin: 0;
+}
+
+.tourradar-hero-subtitle a {
+  color: #3182ce;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Floating Search Bar */
+.tourradar-search-bar {
+  background: #fff;
+  border-radius: 50px;
+  padding: 8px 12px 8px 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  max-width: 900px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05);
+  margin-top: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+}
+
+.tourradar-search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-right: 1px solid #e2e8f0;
+  padding-right: 16px;
+}
+
+.tourradar-search-field:nth-child(3) {
+  border-right: none;
+}
+
+.tourradar-field-icon {
+  color: #718096;
+}
+
+.tourradar-search-input {
+  border: none;
+  font-size: 14px;
+  outline: none;
+  width: 100%;
+  color: #2d3748;
+  font-weight: 500;
+}
+
+.tourradar-search-select {
+  border: none;
+  font-size: 14px;
+  outline: none;
+  width: 100%;
+  color: #2d3748;
+  background: transparent;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tourradar-search-btn {
+  background: #3182ce;
+  color: #fff;
+  border: none;
+  padding: 12px 28px;
+  border-radius: 30px;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tourradar-search-btn:hover {
+  background: #2b6cb0;
+}
+
+/* === Capsules/Filters Under Hero === */
+.tourradar-capsules-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+.tourradar-capsules-list {
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.tourradar-capsule-btn {
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 13px;
+  border-radius: 30px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s;
+}
+
+.tourradar-capsule-btn-active {
+  background: #1a202c;
+  color: #fff;
+  border-color: #1a202c;
+}
+
+.tourradar-view-deals-btn {
+  background: #ebf8ff;
+  color: #2b6cb0;
+  border: none;
+  font-weight: 750;
+  font-size: 13.5px;
+  padding: 8px 20px;
+  border-radius: 30px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.tourradar-view-deals-btn:hover {
+  background: #dee2e6;
+}
+
+/* === Package Cards Grid === */
+.tourradar-packages-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 24px;
+}
+
+.tourradar-package-card {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.2s, box-shadow 0.2s;
+  text-decoration: none;
+  color: inherit;
+}
+
+.tourradar-package-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+}
+
+.tourradar-card-img-box {
+  position: relative;
+  height: 200px;
+}
+
+.tourradar-card-img-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tourradar-discount-tag {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: #e53e3e;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.tourradar-card-body {
+  padding: 20px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tourradar-card-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #1a202c;
+  line-clamp: 2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.tourradar-card-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  color: #718096;
+  border-top: 1px solid #f1f5f9;
+  padding-top: 12px;
+}
+
+.tourradar-card-duration {
+  font-weight: 700;
+  color: #166534;
+}
+
+.tourradar-card-price {
+  font-weight: 800;
+  color: #2b6cb0;
+}
+
+/* === Responsive grid layouts === */
+@media (max-width: 900px) {
+  .tourradar-search-bar {
+    grid-template-columns: 1fr;
+    border-radius: 16px;
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .tourradar-search-field {
+    border-right: none;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 12px;
+    padding-right: 0;
+  }
+
+  .tourradar-search-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .tourradar-regions-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* === Tourradar Indian Regions Section === */
+.tourradar-regions-section {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 48px;
+  margin-top: 16px;
+}
+
+.tourradar-regions-title {
+  font-size: 24px;
+  font-weight: 800;
+  color: #1a202c;
+  margin-bottom: 24px;
+}
+
+.tourradar-regions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  align-items: start;
+}
+
+.tourradar-regions-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.tourradar-region-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.tourradar-region-banner {
+  height: 90px;
+  border-radius: 8px;
+  background-size: cover;
+  background-position: center;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1000px rgba(0, 0, 0, 0.4);
+}
+
+.tourradar-region-name {
+  color: #fff;
+  font-size: 20px;
+  font-weight: 800;
+  margin: 0;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+
+.tourradar-region-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.tourradar-region-btn-all {
+  background: rgba(255, 255, 255, 0.25);
+  border: 1px solid #fff;
+  color: #fff;
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  text-decoration: none;
+  transition: background 0.2s;
+}
+
+.tourradar-region-btn-all:hover {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.tourradar-region-btn-deal {
+  background: #e53e3e;
+  color: #fff;
+  border: none;
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.2s;
+}
+
+.tourradar-region-btn-deal:hover {
+  background: #c53030;
+}
+
+.tourradar-region-links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px 8px;
+  margin-top: 14px;
+  margin-bottom: 24px;
+  list-style: none;
+  padding: 0;
+}
+
+.tourradar-region-link-item {
+  font-size: 13px;
+}
+
+.tourradar-region-link-item a {
+  color: #4a5568;
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.15s;
+}
+
+.tourradar-region-link-item a:hover {
+  color: #166534;
+}
+
+/* === Horizontal Marquee (Train) Animation === */
+.marquee-container {
+  overflow-x: auto;
+  width: 100%;
+  position: relative;
+  padding: 12px 0;
+  scrollbar-width: none;
+  /* Hide scrollbar Firefox */
+  -ms-overflow-style: none;
+  /* Hide scrollbar IE/Edge */
+  scroll-behavior: smooth;
+}
+
+.marquee-container::-webkit-scrollbar {
+  display: none;
+  /* Hide scrollbar Chrome/Safari/Opera */
+}
+
+.marquee-content {
+  display: flex;
+  width: max-content;
+}
+
+.marquee-group {
+  display: flex;
+  gap: 24px;
+  padding-right: 24px;
+}
+
+.marquee-card {
+  width: 290px;
+  flex-shrink: 0;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.marquee-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+}
+
+/* ==========================================================
+   veda Travels - Celebratory Animations
+   ========================================================== */
+@keyframes scaleUp {
+  0% {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-scale-up {
+  animation: scaleUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-bounce {
+  animation: bounce 2.5s infinite ease-in-out;
+}
