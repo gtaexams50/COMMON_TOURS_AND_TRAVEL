@@ -5,7 +5,7 @@ import { usePackages } from '@/features/package/hooks/use-packages';
 import { leadApi } from '@/features/lead/api/lead.api';
 import { Search, Compass, MapPin, Loader2, ArrowLeft, CheckCircle2, Hotel, Utensils, Car, Percent, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
-import { getErrorMessage } from '@/config/api';
+import { getPackageFallbackImage } from '@/lib/utils';
 import '@/styles/packages-page.css';
 
 export function PublicDealsPage() {
@@ -258,7 +258,7 @@ Comments: ${formData.comments}`,
                   {/* Image */}
                   <div className="veda-card-img-wrapper" style={{ position: 'relative' }}>
                     <img
-                      src={pkg.coverImage || '/images/hero-1.png'}
+                      src={getPackageFallbackImage(pkg)}
                       alt={pkg.name}
                     />
                     <span className="veda-fixed-badge" style={{ background: '#dc2626' }}>PROMO DEAL</span>

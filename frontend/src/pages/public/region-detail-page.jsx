@@ -1,6 +1,7 @@
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { usePackages } from '@/features/package/hooks/use-packages';
 import { MapPin, Calendar, Clock, ArrowRight, Info, Compass } from 'lucide-react';
+import { getPackageFallbackImage } from '@/lib/utils';
 
 const regionData = {
   'north-india': {
@@ -215,7 +216,7 @@ export function PublicRegionDetailPage() {
                 }}
               >
                 <div style={{ height: '170px', overflow: 'hidden', background: '#f1f5f9', position: 'relative' }}>
-                  <img src={pkg.coverImage || '/images/hero-1.png'} alt={pkg.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <img src={getPackageFallbackImage(pkg)} alt={pkg.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   <span style={{ position: 'absolute', top: '12px', left: '12px', fontSize: '10px', fontWeight: 800, color: '#fff', background: '#166534', padding: '4px 10px', borderRadius: '99px' }}>FIXED TOUR</span>
                   {pkg.dealDiscount && (
                     <span 

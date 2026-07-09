@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/config/api';
 import { usePackages } from '@/features/package/hooks/use-packages';
 import { leadApi } from '@/features/lead/api/lead.api';
+import { getPackageFallbackImage } from '@/lib/utils';
 import { toast } from 'sonner';
 import '@/styles/home-page.css';
 import {
@@ -257,7 +258,7 @@ export function PublicHomePage() {
           _id: pkg._id,
           title: pkg.name,
           slug: pkg.slug,
-          image: pkg.coverImage || "/deals/egypt.png",
+          image: getPackageFallbackImage(pkg),
           operator: pkg.category || "Veda Tours",
           days: `${pkg.duration?.days || 5} Days`,
           nights: `${pkg.duration?.nights || 4} Nights`,
@@ -283,7 +284,7 @@ export function PublicHomePage() {
           _id: pkg._id,
           title: pkg.name,
           slug: pkg.slug,
-          image: pkg.coverImage || "/deals/egypt.png",
+          image: getPackageFallbackImage(pkg),
           operator: pkg.category || "Veda Tours",
           days: `${pkg.duration?.days || 5} Days`,
           nights: `${pkg.duration?.nights || 4} Nights`,
