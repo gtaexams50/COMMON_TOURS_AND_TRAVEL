@@ -40,7 +40,6 @@ const uiSettingSchema = new mongoose.Schema(
       regions: [
         {
           name: { type: String, required: true },
-          image: { type: String, required: true },
           discount: { type: String, default: '' },
           destinations: [{ type: String, required: true }],
         },

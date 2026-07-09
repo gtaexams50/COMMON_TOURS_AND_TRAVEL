@@ -102,7 +102,6 @@ const DEFAULT_UI_SETTINGS = {
     regions: [
       {
         name: 'North India',
-        image: '/regions/europe.png',
         discount: '64',
         destinations: [
           'Kashmir Paradise',
@@ -136,7 +135,6 @@ const DEFAULT_UI_SETTINGS = {
       },
       {
         name: 'South India',
-        image: '/regions/africa.png',
         discount: '62',
         destinations: [
           'Kerala Backwaters',
@@ -154,7 +152,6 @@ const DEFAULT_UI_SETTINGS = {
       },
       {
         name: 'East & North-East',
-        image: '/regions/latin-america.png',
         discount: '50',
         destinations: [
           'Meghalaya Root Bridges',
@@ -170,7 +167,6 @@ const DEFAULT_UI_SETTINGS = {
       },
       {
         name: 'West India',
-        image: '/regions/asia.png',
         discount: '71',
         destinations: [
           'Goa Beaches',

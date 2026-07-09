@@ -155,10 +155,16 @@ const travelers = [
   }
 ];
 
+const regionImages = {
+  "North India": "/regions/europe.png",
+  "South India": "/regions/africa.png",
+  "East & North-East": "/regions/latin-america.png",
+  "West India": "/regions/asia.png"
+};
+
 const regions = [
   {
     name: "North India",
-    image: "/regions/europe.png",
     discount: "64",
     destinations: [
       "Kashmir Paradise", "Himachal Pradesh", "Char Dham Yatra", "Varanasi (Kashi)",
@@ -171,7 +177,6 @@ const regions = [
   },
   {
     name: "South India",
-    image: "/regions/africa.png",
     discount: "62",
     destinations: [
       "Kerala Backwaters", "Tirupati veda", "Ooty Hills", "Coorg Coffee Valleys",
@@ -181,7 +186,6 @@ const regions = [
   },
   {
     name: "West India",
-    image: "/regions/asia.png",
     discount: "71",
     destinations: [
       "Goa Beaches", "Rajasthan Royal", "Udaipur Lakes", "Jaipur Forts",
@@ -191,7 +195,6 @@ const regions = [
   },
   {
     name: "East & North-East",
-    image: "/regions/latin-america.png",
     discount: "50",
     destinations: [
       "Meghalaya Root Bridges", "Shillong Hills", "Sikkim Valleys",
@@ -873,7 +876,7 @@ Comments: ${formData.comments}`,
               <div key={region.name} className="mb-10 break-inside-avoid">
                 <div className="relative flex items-center overflow-hidden rounded-2xl px-6 py-6 min-h-[90px]">
                   <img
-                    src={region.image}
+                    src={regionImages[region.name] || region.image}
                     alt={region.name}
                     className="absolute inset-0 w-full h-full object-cover"
                   />
@@ -909,7 +912,7 @@ Comments: ${formData.comments}`,
               <div key={region.name} className="mb-10 break-inside-avoid">
                 <div className="relative flex items-center overflow-hidden rounded-2xl px-6 py-6 min-h-[90px]">
                   <img
-                    src={region.image}
+                    src={regionImages[region.name] || region.image}
                     alt={region.name}
                     className="absolute inset-0 w-full h-full object-cover"
                   />
