@@ -234,4 +234,8 @@ export const tripService = {
       pendingQuotes,
     };
   },
+
+  async getDashboardStats({ from, to } = {}) {
+    return tripRepository.getDashboardStats({ from, to });
+  },
 };

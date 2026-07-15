@@ -91,7 +91,6 @@ export function EditPackagePage() {
       terms: pkg.policies?.terms || '',
       notes: pkg.policies?.notes || '',
     },
-    status: pkg.status || 'DRAFT',
     isTopPackage: pkg.isTopPackage || false,
     dealDiscount: pkg.dealDiscount || '',
     faqs: [],

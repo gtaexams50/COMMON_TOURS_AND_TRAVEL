@@ -47,7 +47,7 @@ export function CreateAdminForm() {
           Create Admin Account
         </CardTitle>
         <CardDescription>
-          Only Developers can create Admin accounts. Admins access the travel CRM at /dashboard.
+          Only Developers can create Admin accounts. Admins access the travel portal at /dashboard.
         </CardDescription>
       </CardHeader>
       <CardContent>

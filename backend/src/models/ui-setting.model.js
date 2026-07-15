@@ -44,6 +44,7 @@ const uiSettingSchema = new mongoose.Schema(
           destinations: [{ type: String, required: true }],
         },
       ],
+      topTours: [{ type: String }],
     },
   },
   {

@@ -1,13 +1,5 @@
 import mongoose from 'mongoose';
 
-export const PACKAGE_STATUSES = {
-  DRAFT: 'DRAFT',
-  PUBLISHED: 'PUBLISHED',
-  ARCHIVED: 'ARCHIVED',
-};
-
-export const PACKAGE_STATUS_LIST = Object.values(PACKAGE_STATUSES);
-
 export const PACKAGE_CATEGORIES = [
   'Religious Tours',
   'Family Tours',
@@ -104,12 +96,6 @@ const packageSchema = new mongoose.Schema(
       refund: { type: String, trim: true },
       terms: { type: String, trim: true },
       notes: { type: String, trim: true },
-    },
-    status: {
-      type: String,
-      enum: PACKAGE_STATUS_LIST,
-      default: PACKAGE_STATUSES.DRAFT,
-      index: true,
     },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,

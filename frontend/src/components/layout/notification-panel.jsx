@@ -43,7 +43,7 @@ export function NotificationPanel() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative rounded-xl">
+        <Button variant="ghost" size="icon" className="relative rounded-full h-8 w-8 hover:bg-slate-200/50 dark:hover:bg-slate-800/50">
           <Bell className="h-4 w-4" />
           {unreadCount > 0 && (
             <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground">
@@ -52,7 +52,7 @@ export function NotificationPanel() {
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[380px] p-0">
+      <PopoverContent side="right" align="end" sideOffset={8} className="w-[380px] p-0">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div>
             <p className="text-sm font-semibold">Notifications</p>

@@ -14,7 +14,9 @@ import { PackagesPage } from '@/pages/admin/packages-page';
 import { CreatePackagePage } from '@/pages/admin/create-package-page';
 import { EditPackagePage } from '@/pages/admin/edit-package-page';
 import { VendorsPage } from '@/pages/admin/vendors-page';
+import { FinanceReportsPage } from '@/pages/admin/finance-reports-page';
 import { AdminUserUiPage } from '@/pages/admin/user-ui-page';
+import { EmployeesPage } from '@/pages/admin/employees-page';
 import { DeveloperDashboardPage } from '@/pages/developer/dashboard-page';
 import { DeveloperModulePlaceholderPage } from '@/pages/developer/module-placeholder-page';
 import { DeveloperProfilePage } from '@/pages/developer/profile-page';
@@ -92,10 +94,10 @@ export function AppRouter() {
         <Route path="/admin/packages/new" element={<CreatePackagePage />} />
         <Route path="/admin/packages/:id/edit" element={<EditPackagePage />} />
         <Route path="/vendors" element={<VendorsPage />} />
-        <Route path="/payments" element={<AdminModulePlaceholderPage />} />
-        <Route path="/documents" element={<AdminModulePlaceholderPage />} />
+        <Route path="/finance-reports" element={<FinanceReportsPage />} />
         <Route path="/profile" element={<AdminProfilePage />} />
         <Route path="/user-ui" element={<AdminUserUiPage />} />
+        <Route path="/employees" element={<EmployeesPage />} />
       </Route>
 
       {/* Developer Portal — DEVELOPER only */}

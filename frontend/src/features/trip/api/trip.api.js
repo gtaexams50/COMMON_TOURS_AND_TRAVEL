@@ -10,4 +10,5 @@ export const tripApi = {
   updateCab: (id, cab) => api.post(`/trips/${id}/cab`, { cab }),
   addPayment: (id, payment) => api.post(`/trips/${id}/payments`, payment),
   addNote: (id, text) => api.post(`/trips/${id}/notes`, { text }),
+  getStats: (params) => api.get('/trips/stats', { params }),
 };

@@ -8,24 +8,30 @@ export const leadRepository = {
     const query = {};
 
     if (filters.status) {
-      query.status = filters.status;
+      if (filters.status === 'active') {
+        query.status = { $in: ['Confirmed', 'Confirmed Customer', LEAD_STATUSES.ONGOING] };
+      } else if (filters.status.includes(',')) {
+        const statusList = filters.status.split(',');
+        if (statusList.includes('Confirmed') && !statusList.includes('Confirmed Customer')) {
+          statusList.push('Confirmed Customer');
+        }
+        query.status = { $in: statusList };
+      } else if (filters.status === 'Confirmed') {
+        query.status = { $in: ['Confirmed', 'Confirmed Customer'] };
+      } else {
+        query.status = filters.status;
+      }
     }
-    if (filters.tripFilter === 'booked') {
-      query.status = 'Confirmed Customer';
-    } else if (filters.tripFilter === 'live') {
-      const today = new Date();
-      query.status = 'Confirmed Customer';
-      query['travelDates.from'] = { $lte: today };
-      query['travelDates.to'] = { $gte: today };
+    
+    const isPaymentPendingFilter = filters.paymentPending === 'true' || filters.paymentPending === true;
+    if (isPaymentPendingFilter) {
+      query.status = { $in: ['Confirmed', 'Confirmed Customer', LEAD_STATUSES.ONGOING, LEAD_STATUSES.CLOSED] };
     }
+
     if (filters.assignedTo) {
       query.assignedTo = filters.assignedTo;
     }
-    if (filters.budget) {
-      query.budget = { $lte: Number(filters.budget) };
-    }
     if (filters.search) {
-      // Regex search for destination or traveler name
       const searchRegex = new RegExp(filters.search, 'i');
       query.$or = [
         { name: searchRegex },
@@ -39,26 +45,74 @@ export const leadRepository = {
       if (filters.toDate) query['travelDates.from'].$lte = new Date(filters.toDate);
     }
 
-    const skip = (page - 1) * limit;
-
-    const [leads, total] = await Promise.all([
-      Lead.find(query)
+    if (isPaymentPendingFilter) {
+      let allLeads = await Lead.find(query)
         .populate('createdBy', 'name email')
         .populate('assignedTo', 'name email')
         .sort(sort)
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      Lead.countDocuments(query),
-    ]);
+        .lean();
 
-    return {
-      leads,
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
-    };
+      const filterPaymentPending = (lead) => {
+        const advanceAmount = Number(lead.advanceAmount) || 0;
+        let totalPaidByClient = advanceAmount;
+        if (lead.transactions && lead.transactions.length > 0) {
+          lead.transactions.forEach((tx) => {
+            if (tx.type === 'CLIENT_PAYMENT' || tx.type === 'CLIENT_DIRECT_VENDOR') {
+              totalPaidByClient += Number(tx.amount) || 0;
+            }
+          });
+        } else {
+          let clientDirectPaid = 0;
+          if (lead.itinerary) {
+            lead.itinerary.forEach((day) => {
+              if (day.items) {
+                day.items.forEach((item) => {
+                  const details = item.componentDetails || {};
+                  if (details.paidBy === 'Client') {
+                    clientDirectPaid += (Number(details.advanceAmount) || 0) + (Number(details.paidAmount) || 0);
+                  }
+                });
+              }
+            });
+          }
+          totalPaidByClient += clientDirectPaid;
+        }
+        return (Number(lead.packagePrice) || 0) > totalPaidByClient;
+      };
+
+      const filteredLeads = allLeads.filter(filterPaymentPending);
+      const total = filteredLeads.length;
+      const skip = (page - 1) * limit;
+      const leads = filteredLeads.slice(skip, skip + limit);
+
+      return {
+        leads,
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      };
+    } else {
+      const skip = (page - 1) * limit;
+      const [leads, total] = await Promise.all([
+        Lead.find(query)
+          .populate('createdBy', 'name email')
+          .populate('assignedTo', 'name email')
+          .sort(sort)
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        Lead.countDocuments(query),
+      ]);
+
+      return {
+        leads,
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      };
+    }
   },
 
   /**
@@ -83,20 +137,20 @@ export const leadRepository = {
       Lead.countDocuments(),
       Lead.countDocuments({ createdAt: { $gte: startOfToday, $lte: endOfToday } }),
       // Active Leads are those not confirmed and not cancelled
-      Lead.countDocuments({ status: { $nin: [LEAD_STATUSES.CONFIRMED_CUSTOMER, LEAD_STATUSES.CANCELLED] } }),
-      Lead.countDocuments({ status: LEAD_STATUSES.CONFIRMED_CUSTOMER }),
+      Lead.countDocuments({ status: { $in: [LEAD_STATUSES.PENDING, LEAD_STATUSES.CONTACTED] } }),
+      Lead.countDocuments({ status: { $in: [LEAD_STATUSES.CONFIRMED, LEAD_STATUSES.ONGOING] } }),
       Lead.countDocuments({
-        status: LEAD_STATUSES.CONFIRMED_CUSTOMER,
+        status: { $in: [LEAD_STATUSES.CONFIRMED, LEAD_STATUSES.ONGOING] },
         'travelDates.from': { $gte: startOfToday },
       }),
-      // Pending payments: packagePrice > advanceAmount for confirmed customers
+      // Pending payments: packagePrice > advanceAmount for confirmed/ongoing customers
       Lead.countDocuments({
-        status: LEAD_STATUSES.CONFIRMED_CUSTOMER,
+        status: { $in: [LEAD_STATUSES.CONFIRMED, LEAD_STATUSES.ONGOING] },
         $expr: { $gt: ['$packagePrice', '$advanceAmount'] },
       }),
-      // Aggregate financials for confirmed customers
+      // Aggregate financials for confirmed/ongoing customers
       Lead.aggregate([
-        { $match: { status: LEAD_STATUSES.CONFIRMED_CUSTOMER } },
+        { $match: { status: { $in: [LEAD_STATUSES.CONFIRMED, LEAD_STATUSES.ONGOING] } } },
         {
           $project: {
             packagePrice: 1,
@@ -133,6 +187,110 @@ export const leadRepository = {
       totalRevenue: stats.totalRevenue || 0,
       totalExpenses,
       totalProfit,
+    };
+  },
+
+  /**
+   * getFinanceReports — aggregated financial data for confirmed/ongoing leads within a date range.
+   */
+  async getFinanceReports({ fromDate, toDate } = {}) {
+    const matchQuery = {
+      status: LEAD_STATUSES.CLOSED,
+    };
+
+    // Filter by createdAt date range if provided
+    if (fromDate || toDate) {
+      matchQuery.createdAt = {};
+      if (fromDate) matchQuery.createdAt.$gte = new Date(fromDate);
+      if (toDate) {
+        const end = new Date(toDate);
+        end.setHours(23, 59, 59, 999);
+        matchQuery.createdAt.$lte = end;
+      }
+    }
+
+    // Get individual lead records with computed costs
+    const leads = await Lead.find(matchQuery)
+      .select('name phone email destination status packagePrice advanceAmount itinerary expenses transactions travelDates createdAt')
+      .sort('-createdAt')
+      .lean();
+
+    // Compute per-lead financials
+    const records = leads.map((lead) => {
+      // Calculate totalPaidByClient
+      const advanceAmount = Number(lead.advanceAmount) || 0;
+      let totalPaidByClient = advanceAmount;
+      if (lead.transactions && lead.transactions.length > 0) {
+        lead.transactions.forEach((tx) => {
+          if (tx.type === 'CLIENT_PAYMENT' || tx.type === 'CLIENT_DIRECT_VENDOR') {
+            totalPaidByClient += Number(tx.amount) || 0;
+          }
+        });
+      } else {
+        let clientDirectPaid = 0;
+        if (lead.itinerary) {
+          lead.itinerary.forEach((day) => {
+            if (day.items) {
+              day.items.forEach((item) => {
+                const details = item.componentDetails || {};
+                if (details.paidBy === 'Client') {
+                  clientDirectPaid += (Number(details.advanceAmount) || 0) + (Number(details.paidAmount) || 0);
+                }
+              });
+            }
+          });
+        }
+        totalPaidByClient += clientDirectPaid;
+      }
+
+      const revenue = totalPaidByClient;
+      const packagePrice = Number(lead.packagePrice) || 0;
+
+      // Sum all itinerary item actual costs + vendor costs
+      let itineraryCost = 0;
+      (lead.itinerary || []).forEach((day) => {
+        (day.items || []).forEach((item) => {
+          const details = item.componentDetails || {};
+          itineraryCost += (details.actualCost || 0) + (details.vendorCost || 0);
+        });
+      });
+
+      // Sum misc expenses
+      const expensesCost = (lead.expenses || []).reduce((sum, exp) => sum + (exp.costPrice || 0), 0);
+
+      const totalExpenses = itineraryCost + expensesCost;
+      const profit = revenue - totalExpenses;
+      const profitMargin = revenue > 0 ? ((profit / revenue) * 100) : 0;
+
+      return {
+        _id: lead._id,
+        name: lead.name,
+        phone: lead.phone,
+        email: lead.email,
+        destination: lead.destination,
+        status: lead.status,
+        travelDates: lead.travelDates,
+        createdAt: lead.createdAt,
+        packagePrice,
+        revenue,
+        totalExpenses,
+        profit,
+        profitMargin: Math.round(profitMargin * 100) / 100,
+      };
+    });
+
+    // Aggregate totals
+    const totalRevenue = records.reduce((sum, r) => sum + r.revenue, 0);
+    const totalExpenses = records.reduce((sum, r) => sum + r.totalExpenses, 0);
+    const totalProfit = records.reduce((sum, r) => sum + r.profit, 0);
+    const totalCustomers = records.length;
+
+    return {
+      totalRevenue,
+      totalExpenses,
+      totalProfit,
+      totalCustomers,
+      records,
     };
   },
 
@@ -179,5 +337,71 @@ export const leadRepository = {
       .limit(limit)
       .select('name phone destination status')
       .lean();
+  },
+
+  async getDashboardStats({ from, to } = {}) {
+    const dateFilter = {};
+    if (from || to) {
+      dateFilter.createdAt = {};
+      if (from) dateFilter.createdAt.$gte = new Date(from);
+      if (to) {
+        const toEnd = new Date(to);
+        toEnd.setHours(23, 59, 59, 999);
+        dateFilter.createdAt.$lte = toEnd;
+      }
+    }
+
+    const [totalTrips, pendingTrips, activeLeads] = await Promise.all([
+      // Total Trips = Confirmed, Confirmed Customer, Ongoing, Closed
+      Lead.countDocuments({
+        ...dateFilter,
+        status: { $in: ['Confirmed', 'Confirmed Customer', LEAD_STATUSES.ONGOING, LEAD_STATUSES.CLOSED] },
+      }),
+
+      // Pending Trips = Confirmed, Confirmed Customer, Ongoing (not closed yet)
+      Lead.countDocuments({
+        ...dateFilter,
+        status: { $in: ['Confirmed', 'Confirmed Customer', LEAD_STATUSES.ONGOING] },
+      }),
+
+      // Fetch all confirmed/ongoing/closed leads to filter in memory
+      Lead.find({
+        ...dateFilter,
+        status: { $in: ['Confirmed', 'Confirmed Customer', LEAD_STATUSES.ONGOING, LEAD_STATUSES.CLOSED] },
+      }).lean(),
+    ]);
+
+    let paymentPendingCount = 0;
+    activeLeads.forEach((lead) => {
+      const advanceAmount = Number(lead.advanceAmount) || 0;
+      let totalPaidByClient = advanceAmount;
+      if (lead.transactions && lead.transactions.length > 0) {
+        lead.transactions.forEach((tx) => {
+          if (tx.type === 'CLIENT_PAYMENT' || tx.type === 'CLIENT_DIRECT_VENDOR') {
+            totalPaidByClient += Number(tx.amount) || 0;
+          }
+        });
+      } else {
+        let clientDirectPaid = 0;
+        if (lead.itinerary) {
+          lead.itinerary.forEach((day) => {
+            if (day.items) {
+              day.items.forEach((item) => {
+                const details = item.componentDetails || {};
+                if (details.paidBy === 'Client') {
+                  clientDirectPaid += (Number(details.advanceAmount) || 0) + (Number(details.paidAmount) || 0);
+                }
+              });
+            }
+          });
+        }
+        totalPaidByClient += clientDirectPaid;
+      }
+      if ((Number(lead.packagePrice) || 0) > totalPaidByClient) {
+        paymentPendingCount++;
+      }
+    });
+
+    return { totalTrips, pendingTrips, paymentPendingCount };
   },
 };

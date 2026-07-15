@@ -7,13 +7,6 @@ export const packageRepository = {
   async findAll({ filters = {}, page = 1, limit = 20, sort = '-createdAt' } = {}) {
     const query = {};
 
-    if (filters.status) {
-      query.status = filters.status;
-    } else {
-      // Exclude archived by default in listings
-      query.status = { $ne: 'ARCHIVED' };
-    }
-
     if (filters.category) {
       query.category = filters.category;
     }
@@ -52,7 +45,7 @@ export const packageRepository = {
   },
 
   findBySlug(slug) {
-    return Package.findOne({ slug, status: 'PUBLISHED' }).populate('createdBy', 'name email');
+    return Package.findOne({ slug }).populate('createdBy', 'name email');
   },
 
   create(data) {
@@ -70,7 +63,6 @@ export const packageRepository = {
   async searchPackages(query, limit = 5) {
     const searchRegex = new RegExp(query, 'i');
     return Package.find({
-      status: 'PUBLISHED',
       $or: [
         { name: searchRegex },
         { startingLocation: searchRegex },

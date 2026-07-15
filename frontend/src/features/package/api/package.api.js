@@ -7,7 +7,6 @@ export const packageApi = {
   getBySlug: (slug) => api.get(`/packages/slug/${slug}`),
   update: (id, data) => api.patch(`/packages/${id}`, data),
   duplicate: (id) => api.post(`/packages/${id}/duplicate`),
-  archive: (id) => api.patch(`/packages/${id}/archive`),
   remove: (id) => api.delete(`/packages/${id}`),
   uploadImage: (formData) =>
     api.post('/packages/upload', formData, {

@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import {
   Compass,
@@ -42,6 +42,7 @@ import {
   StickyNote,
   Eye,
   EyeOff,
+  Ticket,
 } from 'lucide-react';
 import { PageShell } from '@/components/common/page-header';
 import {
@@ -59,6 +60,10 @@ import {
   useUpdateExpense,
   useDeleteExpense,
   useUpdatePayment,
+  useAddTransaction,
+  useUpdateTransaction,
+  useDeleteTransaction,
+  useCoupons,
 } from '@/features/lead/hooks/use-leads';
 import { useVendors } from '@/features/vendor/hooks/use-vendors';
 import { usePackages } from '@/features/package/hooks/use-packages';
@@ -98,8 +103,13 @@ export function LeadDetailPage() {
   const updateExpense = useUpdateExpense();
   const deleteExpense = useDeleteExpense();
   const updatePayment = useUpdatePayment();
+  const addTransaction = useAddTransaction();
+  const updateTransaction = useUpdateTransaction();
+  const deleteTransaction = useDeleteTransaction();
 
   // State variables
+  const [transactionModalOpen, setTransactionModalOpen] = useState(false);
+  const [editingTransaction, setEditingTransaction] = useState(null);
   const [activeTab, setActiveTab] = useState('itinerary');
   const [dayModalOpen, setDayModalOpen] = useState(false);
   const [editingDay, setEditingDay] = useState(null);
@@ -110,14 +120,27 @@ export function LeadDetailPage() {
   const [editingItem, setEditingItem] = useState(null);
 
   // Itinerary builder state
-  const [builderOpen, setBuilderOpen] = useState(false);
+  const builderOpen = true;
   const [expandedDays, setExpandedDays] = useState({});
   const [notesModalOpen, setNotesModalOpen] = useState(false);
   const [notesDayId, setNotesDayId] = useState('');
   const [notesText, setNotesText] = useState('');
 
+  const [isCouponsModalOpen, setIsCouponsModalOpen] = useState(false);
+  const [couponSearch, setCouponSearch] = useState('');
+  const { data: coupons = [], isLoading: isLoadingCoupons } = useCoupons();
+
+  const filteredCoupons = coupons.filter(c => 
+    c.couponNo?.toLowerCase().includes(couponSearch.toLowerCase()) ||
+    c.customerName?.toLowerCase().includes(couponSearch.toLowerCase()) ||
+    c.destination?.toLowerCase().includes(couponSearch.toLowerCase())
+  );
+
   const toggleDayExpand = (dayId) => {
-    setExpandedDays((prev) => ({ ...prev, [dayId]: !prev[dayId] }));
+    setExpandedDays((prev) => {
+      const current = prev[dayId] !== false; // defaults to true
+      return { ...prev, [dayId]: !current };
+    });
   };
 
   const expandAllDays = () => {
@@ -127,7 +150,41 @@ export function LeadDetailPage() {
   };
 
   const collapseAllDays = () => {
-    setExpandedDays({});
+    const all = {};
+    lead?.itinerary?.forEach((d) => { all[d._id] = false; });
+    setExpandedDays(all);
+  };
+
+  // Sync form payments array when lead refreshes (updates payment _id keys from DB)
+  useEffect(() => {
+    if (lead && editingItem && itemModalOpen) {
+      let freshItem = null;
+      for (const day of lead.itinerary || []) {
+        const item = day.items?.find(it => it._id === editingItem._id);
+        if (item) {
+          freshItem = item;
+          break;
+        }
+      }
+      if (freshItem) {
+        setEditingItem(freshItem);
+        setItemValue('componentDetails.payments', freshItem.componentDetails?.payments || []);
+        setItemValue('componentDetails.paidAmount', freshItem.componentDetails?.paidAmount || 0);
+        setItemValue('componentDetails.remainingAmount', freshItem.componentDetails?.remainingAmount || 0);
+      }
+    }
+  }, [lead, itemModalOpen]);
+
+  // Sync and update package price manually instead of real-time onChange
+  useEffect(() => {
+    if (lead) {
+      setPackagePriceVal(lead.packagePrice || 0);
+    }
+  }, [lead?.packagePrice]);
+
+  const handleUpdatePackagePrice = () => {
+    const val = Number(packagePriceVal) || 0;
+    updatePayment.mutate({ id, data: { packagePrice: val } });
   };
 
   const handleOpenNotes = (day) => {
@@ -201,11 +258,185 @@ export function LeadDetailPage() {
   const [editingExpense, setEditingExpense] = useState(null);
 
   const [isCustomerView, setIsCustomerView] = useState(false);
+  const [packagePriceVal, setPackagePriceVal] = useState(0);
 
   // Forms
-  const { register: registerItem, handleSubmit: handleItemSubmit, reset: resetItem, setValue: setItemValue, watch: watchItem } = useForm();
+  const { register: registerItem, handleSubmit: handleItemSubmit, reset: resetItem, setValue: setItemValue, watch: watchItem, getValues: getItemValues } = useForm();
+  const [newPayAmount, setNewPayAmount] = useState('');
+  const [newPayPayer, setNewPayPayer] = useState('Company');
+  const [editingPayIndex, setEditingPayIndex] = useState(null);
+  const [editingPayAmount, setEditingPayAmount] = useState('');
+  const [editingPayPayer, setEditingPayPayer] = useState('Company');
+  const [paymentHistoryModalOpen, setPaymentHistoryModalOpen] = useState(false);
+  const [isEditingAdvance, setIsEditingAdvance] = useState(false);
+  const [editingAdvanceAmount, setEditingAdvanceAmount] = useState('');
+
+  const triggerComponentSave = (keepOpen = false) => {
+    const currentValues = getItemValues();
+    const payload = { ...currentValues };
+    
+    if (payload.componentDetails) {
+      payload.componentDetails.payments = watchItem('componentDetails.payments') || [];
+      payload.componentDetails.actualCost = Number(payload.componentDetails.actualCost) || 0;
+      payload.componentDetails.paidAmount = Number(payload.componentDetails.paidAmount) || 0;
+      payload.componentDetails.advanceAmount = Number(payload.componentDetails.advanceAmount) || 0;
+      payload.componentDetails.remainingAmount = Math.max(0,
+        payload.componentDetails.actualCost - payload.componentDetails.advanceAmount - payload.componentDetails.paidAmount
+      );
+      
+      const currentStatus = payload.componentDetails.bookingStatus || 'Pending';
+      if (currentStatus !== 'Cancelled') {
+        const totalPaid = payload.componentDetails.advanceAmount + payload.componentDetails.paidAmount;
+        if (payload.componentDetails.actualCost > 0) {
+          if (totalPaid >= payload.componentDetails.actualCost) {
+            payload.componentDetails.bookingStatus = 'Confirmed';
+          } else if (totalPaid > 0) {
+            payload.componentDetails.bookingStatus = 'Booked';
+          } else {
+            payload.componentDetails.bookingStatus = 'Pending';
+          }
+        } else {
+          payload.componentDetails.bookingStatus = 'Pending';
+        }
+      }
+      
+      if (payload.type === 'ACTIVITY') {
+        payload.componentDetails.vendorCost = payload.componentDetails.actualCost || 0;
+      }
+
+      if (payload.type !== 'CAB' && payload.type !== 'TRANSFER') {
+        payload.componentDetails.driverName = '';
+        payload.componentDetails.driverPhone = '';
+        payload.componentDetails.vehicleNumber = '';
+      }
+    }
+
+    if (payload.type === 'HOTEL') {
+      payload.title = 'Hotel';
+      payload.time = '';
+      payload.description = `${payload.componentDetails?.roomCount || 1} Rooms - ${payload.componentDetails?.nights || 1} Nights (${payload.componentDetails?.hotelCategory || '3 Star'}) - Meal Plan: ${payload.componentDetails?.mealPlan || 'CP'}`;
+    } else if (payload.type === 'CAB') {
+      payload.title = 'Cab';
+      payload.time = '';
+      payload.description = `${payload.componentDetails?.vehicleType || 'SUV'} - Pickup: ${payload.componentDetails?.pickup || 'N/A'} to Drop: ${payload.componentDetails?.drop || 'N/A'} for ${payload.componentDetails?.numberOfDays || 1} Days`;
+    } else if (payload.type === 'ACTIVITY') {
+      payload.title = 'Activity';
+      payload.time = '';
+      payload.description = `${payload.componentDetails?.activityName || 'N/A'}`;
+    }
+
+    if (editingItem) {
+      updateItem.mutate({ id, dayId: activeDayId, itemId: editingItem._id, data: payload });
+    } else {
+      addItem.mutate({ id, dayId: activeDayId, data: payload });
+    }
+
+    if (!keepOpen) {
+      setItemModalOpen(false);
+    }
+  };
+
+  const handleAddLocalPayment = () => {
+    const amt = Number(newPayAmount);
+    if (!amt || amt <= 0) return;
+
+    const currentPayments = watchItem('componentDetails.payments') || [];
+    const newPayments = [
+      ...currentPayments,
+      {
+        amount: amt,
+        paidBy: newPayPayer,
+        createdAt: new Date().toISOString()
+      }
+    ];
+
+    setItemValue('componentDetails.payments', newPayments, { shouldDirty: true });
+
+    const newPaidAmount = newPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    setItemValue('componentDetails.paidAmount', newPaidAmount, { shouldDirty: true });
+
+    const hasClientPay = newPayments.some(p => p.paidBy === 'Client');
+    setItemValue('componentDetails.paidBy', hasClientPay ? 'Client' : 'Company', { shouldDirty: true });
+
+    setNewPayAmount('');
+
+    if (editingItem) {
+      triggerComponentSave(true);
+    }
+  };
+
+  const handleDeleteLocalPayment = (index) => {
+    const currentPayments = watchItem('componentDetails.payments') || [];
+    const newPayments = currentPayments.filter((_, idx) => idx !== index);
+
+    setItemValue('componentDetails.payments', newPayments, { shouldDirty: true });
+
+    const newPaidAmount = newPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    setItemValue('componentDetails.paidAmount', newPaidAmount, { shouldDirty: true });
+
+    const hasClientPay = newPayments.some(p => p.paidBy === 'Client');
+    setItemValue('componentDetails.paidBy', hasClientPay ? 'Client' : 'Company', { shouldDirty: true });
+
+    if (editingItem) {
+      triggerComponentSave(true);
+    }
+  };
+
+  const handleStartEditLocalPayment = (index, pay) => {
+    setEditingPayIndex(index);
+    setEditingPayAmount(String(pay.amount));
+    setEditingPayPayer(pay.paidBy || 'Company');
+  };
+
+  const handleSaveEditLocalPayment = (index) => {
+    const amt = Number(editingPayAmount);
+    if (!amt || amt <= 0) return;
+
+    const currentPayments = watchItem('componentDetails.payments') || [];
+    const newPayments = [...currentPayments];
+    newPayments[index] = {
+      ...newPayments[index],
+      amount: amt,
+      paidBy: editingPayPayer,
+    };
+
+    setItemValue('componentDetails.payments', newPayments, { shouldDirty: true });
+
+    const newPaidAmount = newPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    setItemValue('componentDetails.paidAmount', newPaidAmount, { shouldDirty: true });
+
+    const hasClientPay = newPayments.some(p => p.paidBy === 'Client');
+    setItemValue('componentDetails.paidBy', hasClientPay ? 'Client' : 'Company', { shouldDirty: true });
+
+    setEditingPayIndex(null);
+    setEditingPayAmount('');
+
+    if (editingItem) {
+      triggerComponentSave(true);
+    }
+  };
+
+  const handleStartEditAdvance = () => {
+    setIsEditingAdvance(true);
+    setEditingAdvanceAmount(String(watchItem('componentDetails.advanceAmount') || 0));
+  };
+
+  const handleSaveEditAdvance = () => {
+    const amt = Number(editingAdvanceAmount);
+    if (isNaN(amt) || amt < 0) return;
+
+    setItemValue('componentDetails.advanceAmount', amt, { shouldDirty: true });
+    setIsEditingAdvance(false);
+    setEditingAdvanceAmount('');
+
+    if (editingItem) {
+      triggerComponentSave(true);
+    }
+  };
+
   const { register: registerExpense, handleSubmit: handleExpenseSubmit, reset: resetExpense, setValue: setExpenseValue } = useForm();
   const { register: registerPayment, handleSubmit: handlePaymentSubmit, reset: resetPayment } = useForm();
+  const { register: registerTx, handleSubmit: handleTxSubmit, reset: resetTx, setValue: setTxValue, watch: watchTx } = useForm();
   const { register: registerLead, handleSubmit: handleLeadSubmit, reset: resetLead } = useForm();
 
   // Lead edit modal
@@ -325,6 +556,8 @@ export function LeadDetailPage() {
         paidAmount: 0,
         remainingAmount: 0,
         advanceAmount: 0,
+        paidBy: 'Company',
+        payments: [],
       },
     });
     setItemModalOpen(true);
@@ -346,6 +579,8 @@ export function LeadDetailPage() {
         driverName: '',
         driverPhone: '',
         vehicleNumber: '',
+        paidBy: 'Company',
+        payments: [],
         ...item.componentDetails
       },
     });
@@ -353,48 +588,7 @@ export function LeadDetailPage() {
   };
 
   const onSaveItem = (data) => {
-    const payload = { ...data };
-    
-    if (payload.componentDetails) {
-      payload.componentDetails.actualCost = Number(payload.componentDetails.actualCost) || 0;
-      payload.componentDetails.paidAmount = Number(payload.componentDetails.paidAmount) || 0;
-      payload.componentDetails.advanceAmount = Number(payload.componentDetails.advanceAmount) || 0;
-      payload.componentDetails.remainingAmount = Math.max(0,
-        payload.componentDetails.actualCost - payload.componentDetails.advanceAmount - payload.componentDetails.paidAmount
-      );
-      
-      // Auto-map actualCost to vendorCost for activities to remain compatible with backend financial summaries
-      if (payload.type === 'ACTIVITY') {
-        payload.componentDetails.vendorCost = payload.componentDetails.actualCost || 0;
-      }
-
-      if (payload.type !== 'CAB' && payload.type !== 'TRANSFER') {
-        payload.componentDetails.driverName = '';
-        payload.componentDetails.driverPhone = '';
-        payload.componentDetails.vehicleNumber = '';
-      }
-    }
-
-    if (payload.type === 'HOTEL') {
-      payload.title = 'Hotel';
-      payload.time = '';
-      payload.description = `${payload.componentDetails?.roomCount || 1} Rooms - ${payload.componentDetails?.nights || 1} Nights (${payload.componentDetails?.hotelCategory || '3 Star'}) - Meal Plan: ${payload.componentDetails?.mealPlan || 'CP'}`;
-    } else if (payload.type === 'CAB') {
-      payload.title = 'Cab';
-      payload.time = '';
-      payload.description = `${payload.componentDetails?.vehicleType || 'SUV'} - Pickup: ${payload.componentDetails?.pickup || 'N/A'} to Drop: ${payload.componentDetails?.drop || 'N/A'} for ${payload.componentDetails?.numberOfDays || 1} Days`;
-    } else if (payload.type === 'ACTIVITY') {
-      payload.title = 'Activity';
-      payload.time = '';
-      payload.description = `${payload.componentDetails?.activityName || 'N/A'}`;
-    }
-
-    if (editingItem) {
-      updateItem.mutate({ id, dayId: activeDayId, itemId: editingItem._id, data: payload });
-    } else {
-      addItem.mutate({ id, dayId: activeDayId, data: payload });
-    }
-    setItemModalOpen(false);
+    triggerComponentSave(false);
   };
 
   const handleQuickCostUpdate = (dayId, item, newCost) => {
@@ -427,7 +621,6 @@ export function LeadDetailPage() {
     setEditingExpense(null);
     resetExpense({
       label: '',
-      category: 'Hotel',
       vendorName: '',
       costPrice: 0,
       notes: '',
@@ -439,7 +632,6 @@ export function LeadDetailPage() {
     setEditingExpense(exp);
     resetExpense({
       label: exp.label,
-      category: exp.category,
       vendorName: exp.vendorName || '',
       costPrice: exp.costPrice,
       notes: exp.notes || '',
@@ -459,6 +651,60 @@ export function LeadDetailPage() {
   // Payment update
   const onSavePayment = (data) => {
     updatePayment.mutate({ id, data });
+  };
+
+  const handleOpenAddTransaction = () => {
+    setEditingTransaction(null);
+    resetTx({
+      type: 'CLIENT_PAYMENT',
+      amount: '',
+      paymentDate: new Date().toISOString().split('T')[0],
+      paymentMode: 'Bank Transfer',
+      transactionReference: '',
+      componentId: '',
+      componentTitle: '',
+      notes: '',
+    });
+    setTransactionModalOpen(true);
+  };
+
+  const handleOpenEditTransaction = (tx) => {
+    setEditingTransaction(tx);
+    resetTx({
+      type: tx.type,
+      amount: tx.amount,
+      paymentDate: tx.paymentDate ? new Date(tx.paymentDate).toISOString().split('T')[0] : '',
+      paymentMode: tx.paymentMode || '',
+      transactionReference: tx.transactionReference || '',
+      componentId: tx.componentId || '',
+      componentTitle: tx.componentTitle || '',
+      notes: tx.notes || '',
+    });
+    setTransactionModalOpen(true);
+  };
+
+  const onSaveTransaction = (data) => {
+    // If a component is selected, let's find its title to save it
+    if (data.componentId) {
+      let title = '';
+      lead?.itinerary?.forEach((day) => {
+        const item = day.items?.find(it => it._id?.toString() === data.componentId || it.id === data.componentId);
+        if (item) {
+          title = `${item.title} (${item.type}) - Day ${day.dayNumber}`;
+        }
+      });
+      data.componentTitle = title;
+    } else {
+      data.componentId = '';
+      data.componentTitle = '';
+    }
+
+    if (editingTransaction) {
+      updateTransaction.mutate({ id, transactionId: editingTransaction._id, data });
+    } else {
+      addTransaction.mutate({ id, data });
+    }
+    setTransactionModalOpen(false);
   };
 
   // WhatsApp Messaging Generators
@@ -489,13 +735,31 @@ export function LeadDetailPage() {
   };
 
   // Profit margins indicators
-  const profitMarginPercent = lead.profitPercentage || 0;
+  const hasPackagePrice = (lead.packagePrice || 0) > 0;
+  const profitMarginPercent = hasPackagePrice ? (lead.profitPercentage || 0) : 0;
   const getMarginBadge = () => {
+    if (!hasPackagePrice) {
+      return { bg: 'bg-slate-100 text-slate-500 border-slate-200', label: 'Pending Price' };
+    }
     if (profitMarginPercent >= 25) return { bg: 'bg-emerald-50 text-emerald-700 border-emerald-200', label: 'Healthy Profit' };
     if (profitMarginPercent >= 10) return { bg: 'bg-amber-50 text-amber-700 border-amber-200', label: 'Moderate Profit' };
     return { bg: 'bg-rose-50 text-rose-700 border-rose-200', label: 'Low Profit' };
   };
   const marginBadge = getMarginBadge();
+
+  // Get all hotel/cab/activity items from itinerary for linking to transactions
+  const linkableComponents = [];
+  lead?.itinerary?.forEach((day) => {
+    day.items?.forEach((item) => {
+      if (['HOTEL', 'CAB', 'ACTIVITY'].includes(item.type)) {
+        const costVal = item.type === 'ACTIVITY' ? item.componentDetails?.vendorCost : item.componentDetails?.actualCost;
+        linkableComponents.push({
+          id: item._id?.toString() || item.id,
+          label: `${item.title} (${item.type}) - Day ${day.dayNumber} (Cost: ₹${(Number(costVal) || 0).toLocaleString()})`,
+        });
+      }
+    });
+  });
 
   return (
     <PageShell>
@@ -505,18 +769,24 @@ export function LeadDetailPage() {
           <ArrowLeft className="h-4 w-4" /> Back to Enquiries
         </Button>
         <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setIsCouponsModalOpen(true)}
+            className="h-9 gap-1.5 rounded-xl border-slate-200"
+          >
+            <Ticket className="h-4 w-4 text-blue-650" /> All Coupons
+          </Button>
           <Select value={lead.status} onValueChange={(val) => updateStatus.mutate({ id, status: val })}>
             <SelectTrigger className="w-[180px] h-9">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="New Lead">New Enquiry</SelectItem>
+              <SelectItem value="Pending">Pending</SelectItem>
               <SelectItem value="Contacted">Contacted</SelectItem>
-              <SelectItem value="Quotation Sent">Quotation Sent</SelectItem>
-              <SelectItem value="Negotiating">Negotiating</SelectItem>
-              <SelectItem value="Follow Up">Follow Up</SelectItem>
-              <SelectItem value="Confirmed Customer">Confirmed Customer</SelectItem>
-              <SelectItem value="Cancelled">Cancelled</SelectItem>
+              <SelectItem value="Confirmed">Confirmed</SelectItem>
+              <SelectItem value="Ongoing">Ongoing</SelectItem>
+              <SelectItem value="Closed">Closed</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -577,24 +847,42 @@ export function LeadDetailPage() {
                     type="number"
                     min={0}
                     className="text-2xl font-bold tracking-tight text-slate-900 border-none shadow-none bg-transparent p-0 h-auto focus-visible:ring-0 focus-visible:ring-offset-0 w-full [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    defaultValue={lead.packagePrice || 0}
-                    onBlur={(e) => {
-                      const val = Number(e.target.value) || 0;
-                      if (val !== (lead.packagePrice || 0)) {
-                        updateLead.mutate({ id, data: { packagePrice: val } });
-                      }
-                    }}
+                    value={packagePriceVal}
+                    onChange={(e) => setPackagePriceVal(e.target.value)}
                   />
+                  {Number(packagePriceVal) !== (lead.packagePrice || 0) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleUpdatePackagePrice}
+                      disabled={updatePayment.isLoading}
+                      className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-2.5 py-1 h-7 rounded-md shrink-0"
+                    >
+                      Update
+                    </Button>
+                  )}
                 </div>
               </div>
-              <div className="border-t pt-3 flex items-center justify-between text-xs text-muted-foreground">
-                <span>Advance Paid: ₹{(lead.advanceAmount || 0).toLocaleString()}</span>
-                <span className="font-bold text-slate-800">Bal: ₹{(lead.remainingAmount || 0).toLocaleString()}</span>
+              <div className="border-t pt-3 flex flex-col gap-1 text-[11px] text-muted-foreground">
+                <div className="flex justify-between">
+                  <span>Advance Paid:</span>
+                  <span>₹{(lead.advanceAmount || 0).toLocaleString()}</span>
+                </div>
+                {lead.clientDirectPaid > 0 && (
+                  <div className="flex justify-between text-purple-600 font-semibold">
+                    <span>Paid to Vendor:</span>
+                    <span>₹{lead.clientDirectPaid.toLocaleString()}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-bold text-slate-800 border-t pt-1.5 mt-0.5 text-xs">
+                  <span>Remaining Bal:</span>
+                  <span>₹{(lead.remainingAmount || 0).toLocaleString()}</span>
+                </div>
               </div>
             </CardContent>
           </Card>
 
-          {lead.status === 'Confirmed Customer' && lead.couponNo && (
+          {['Confirmed', 'Ongoing', 'Closed'].includes(lead.status) && lead.couponNo && (
             <div className="relative overflow-hidden bg-gradient-to-br from-amber-500 via-orange-600 to-amber-700 text-white rounded-2xl p-5 shadow-md border border-amber-300/30 flex flex-col justify-between space-y-4">
               <div className="absolute top-0 right-0 transform translate-x-4 -translate-y-4 opacity-10 pointer-events-none">
                 <Sparkles size={120} />
@@ -663,28 +951,14 @@ export function LeadDetailPage() {
               <Button onClick={handleOpenAddDay} variant="outline" className="gap-1.5 h-9 text-xs">
                 <Plus className="h-4 w-4" /> Add Day
               </Button>
-              <Button
-                onClick={() => {
-                  setBuilderOpen(!builderOpen);
-                  if (!builderOpen) expandAllDays();
-                }}
-                className={`gap-2 h-10 px-6 text-sm font-bold rounded-xl shadow-lg transition-all duration-300 ${
-                  builderOpen
-                    ? 'bg-slate-700 hover:bg-slate-800 text-white'
-                    : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-emerald-200'
-                }`}
-              >
-                <Hammer className="h-4.5 w-4.5" />
-                {builderOpen ? 'Close Builder' : 'Build Itinerary'}
-              </Button>
             </div>
           </div>
 
           {/* Empty State */}
           {lead.itinerary?.length === 0 ? (
-            <Card className="border-dashed border-emerald-300 bg-emerald-50/20 py-12 text-center rounded-2xl">
+            <Card className="border-dashed border-blue-300 bg-blue-50/20 py-12 text-center rounded-2xl">
               <CardContent className="space-y-4 max-w-md mx-auto">
-                <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-emerald-100 to-teal-100 text-emerald-700 flex items-center justify-center mx-auto shadow-sm">
+                <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-blue-100 to-indigo-100 text-blue-700 flex items-center justify-center mx-auto shadow-sm">
                   <Hammer className="h-7 w-7" />
                 </div>
                 <h4 className="font-bold text-base text-slate-800">Build Custom Customer Itinerary</h4>
@@ -692,12 +966,12 @@ export function LeadDetailPage() {
                   Every enquiry is a lead! Select a pre-built tour package to load its entire template itinerary, or click below to start building a fresh custom daily itinerary.
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
-                  <Button onClick={() => { handleOpenAddDay(); setBuilderOpen(true); }} className="gap-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 rounded-full px-6 text-xs h-10 shadow-lg shadow-emerald-200">
+                  <Button onClick={handleOpenAddDay} className="gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-full px-6 text-xs h-10 shadow-lg shadow-blue-200">
                     <Hammer className="h-4 w-4" /> Build Itinerary
                   </Button>
                   
                   {packagesList.length > 0 && (
-                    <Select onValueChange={(val) => { handleLoadFromTemplate(val); setBuilderOpen(true); }}>
+                    <Select onValueChange={handleLoadFromTemplate}>
                       <SelectTrigger className="bg-white rounded-full text-xs h-10 border-slate-200 w-full sm:w-[220px]">
                         <SelectValue placeholder="Load from Template Package" />
                       </SelectTrigger>
@@ -745,7 +1019,7 @@ export function LeadDetailPage() {
                         onClick={() => builderOpen && toggleDayExpand(day._id)}
                       >
                         <div className="flex items-center gap-4">
-                          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white text-sm font-extrabold shadow-md shadow-emerald-100">
+                          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white text-sm font-extrabold shadow-md shadow-blue-100">
                             D{day.dayNumber}
                           </div>
                           <div>
@@ -755,7 +1029,7 @@ export function LeadDetailPage() {
                                 {day.items?.length || 0} component{day.items?.length !== 1 ? 's' : ''}
                               </span>
                               {totalDayCost > 0 && (
-                                <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                                <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">
                                   ₹{totalDayCost.toLocaleString()}
                                 </span>
                               )}
@@ -773,7 +1047,7 @@ export function LeadDetailPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 gap-1.5 text-xs rounded-lg border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                            className="h-8 gap-1.5 text-xs rounded-lg border-blue-200 text-blue-700 hover:bg-blue-50 hover:text-blue-800"
                             onClick={(e) => { e.stopPropagation(); handleOpenAddItem(day._id); }}
                           >
                             <Plus className="h-3.5 w-3.5" /> Add Component
@@ -930,6 +1204,16 @@ export function LeadDetailPage() {
                                                     🤝 {item.componentDetails.vendorName}
                                                   </span>
                                                 )}
+                                                {item.componentDetails.providerPhone && (
+                                                  <span className="text-[10px] bg-white/80 border border-slate-200/60 px-2 py-0.5 rounded-md font-medium text-slate-700">
+                                                    📞 {item.componentDetails.providerPhone}
+                                                  </span>
+                                                )}
+                                                {item.componentDetails.providerAddress && (
+                                                  <span className="text-[10px] bg-white/80 border border-slate-200/60 px-2 py-0.5 rounded-md font-medium text-slate-700">
+                                                    📍 {item.componentDetails.providerAddress}
+                                                  </span>
+                                                )}
                                                 {item.componentDetails.driverName && (
                                                   <span className="text-[10px] bg-white/80 border border-slate-200/60 px-2 py-0.5 rounded-md font-medium text-slate-700">
                                                     🚗 {item.componentDetails.driverName} {item.componentDetails.driverPhone ? `(${item.componentDetails.driverPhone})` : ''}
@@ -976,17 +1260,17 @@ export function LeadDetailPage() {
                                                 />
                                               </div>
                                               {/* Payment Badges */}
-                                              {(item.componentDetails?.paidAmount > 0 || item.componentDetails?.advanceAmount > 0) && (
-                                                <div className="flex items-center gap-1 mt-1.5 justify-end">
-                                                  {item.componentDetails.advanceAmount > 0 && (
-                                                    <span className="text-[9px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded font-medium">Adv: ₹{item.componentDetails.advanceAmount}</span>
-                                                  )}
-                                                  {item.componentDetails.paidAmount > 0 && (
-                                                    <span className="text-[9px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded font-medium">Paid: ₹{item.componentDetails.paidAmount}</span>
-                                                  )}
-                                                  {item.componentDetails.remainingAmount > 0 && (
-                                                    <span className="text-[9px] bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded font-medium">Bal: ₹{item.componentDetails.remainingAmount}</span>
-                                                  )}
+                                              {(item.type === 'HOTEL' || item.type === 'CAB' || item.type === 'ACTIVITY') && (
+                                                <div className="flex items-center gap-1 mt-1.5 justify-end flex-wrap">
+                                                  <span className="text-[9px] bg-emerald-50/50 text-emerald-700 px-1.5 py-0.5 rounded font-semibold border border-emerald-100">
+                                                    Adv: ₹{item.componentDetails?.advanceAmount || 0}
+                                                  </span>
+                                                  <span className="text-[9px] bg-blue-50/50 text-blue-700 px-1.5 py-0.5 rounded font-semibold border border-blue-100">
+                                                    Total Paid: ₹{item.componentDetails?.paidAmount || 0}
+                                                  </span>
+                                                  <span className="text-[9px] bg-rose-50/50 text-rose-700 px-1.5 py-0.5 rounded font-semibold border border-rose-100">
+                                                    Bal: ₹{item.componentDetails?.remainingAmount || 0}
+                                                  </span>
                                                 </div>
                                               )}
                                             </div>
@@ -1026,7 +1310,7 @@ export function LeadDetailPage() {
               <h3 className="font-bold text-lg text-slate-900">Admin Costing View</h3>
               <p className="text-xs text-muted-foreground mt-0.5">Maintain internal expenses, vendor charges, driver allowances, and profit health checks.</p>
             </div>
-            <Button onClick={handleOpenAddExpense} className="gap-1.5 bg-emerald-600 hover:bg-emerald-700">
+            <Button onClick={handleOpenAddExpense} className="gap-1.5 bg-blue-600 hover:bg-blue-700">
               <Plus className="h-4 w-4" /> Add Expense Entry
             </Button>
           </div>
@@ -1043,14 +1327,18 @@ export function LeadDetailPage() {
             </Card>
             <Card className="p-4 border-slate-100 shadow-sm">
               <p className="text-[10px] text-slate-400 font-semibold uppercase">Internal Profit</p>
-              <p className="text-xl font-bold tracking-tight text-slate-800">₹{(lead.profit || 0).toLocaleString()}</p>
+              <p className="text-xl font-bold tracking-tight text-slate-800">
+                {hasPackagePrice ? `₹${(lead.profit || 0).toLocaleString()}` : '—'}
+              </p>
             </Card>
-            <Card className={`p-4 border-slate-100 shadow-sm border ${marginBadge.bg}`}>
+            <Card className={`p-4 shadow-sm border ${marginBadge.bg}`}>
               <p className="text-[10px] uppercase font-semibold flex items-center gap-1">
                 Margin Health
               </p>
               <div className="flex items-center justify-between mt-1">
-                <span className="text-xl font-bold">{profitMarginPercent.toFixed(1)}%</span>
+                <span className="text-xl font-bold">
+                  {hasPackagePrice ? `${profitMarginPercent.toFixed(1)}%` : '—'}
+                </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-white shadow-xs">
                   {marginBadge.label}
                 </span>
@@ -1074,7 +1362,6 @@ export function LeadDetailPage() {
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-slate-800">{exp.label}</span>
-                          <span className="text-[9px] bg-slate-100 border text-slate-500 font-semibold px-2 py-0.5 rounded-full">{exp.category}</span>
                         </div>
                         {exp.notes && <p className="text-[10px] text-slate-400 italic">{exp.notes}</p>}
                       </div>
@@ -1112,9 +1399,9 @@ export function LeadDetailPage() {
           <Card className="border border-slate-100 max-w-3xl mx-auto rounded-3xl overflow-hidden shadow-md bg-white print:border-0 print:shadow-none">
             {/* Quote Header Banner */}
             <div className="bg-slate-900 text-white p-8 relative flex flex-col justify-end h-56">
-              <div className="absolute inset-0 bg-emerald-950/20 mix-blend-overlay" />
+              <div className="absolute inset-0 bg-blue-950/20 mix-blend-overlay" />
               <div className="relative z-10 space-y-2">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
+                <span className="text-[10px] uppercase font-bold tracking-wider text-blue-400 bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/20">
                   Custom Tour Quotation
                 </span>
                 <h2 className="text-2xl font-bold tracking-tight text-slate-100">{lead.destination} Tour Schedule</h2>
@@ -1133,11 +1420,15 @@ export function LeadDetailPage() {
                     {lead.itinerary.map((day) => (
                       <div key={day._id} className="space-y-1">
                         <h4 className="font-bold text-xs text-slate-700">Day {day.dayNumber}: {day.title}</h4>
-                        {day.items?.map((it) => (
-                          <p key={it._id} className="text-xs text-muted-foreground leading-relaxed pl-4">
-                            &bull; {it.description || it.title}
-                          </p>
-                        ))}
+                        {day.items?.map((it) => {
+                          const typeLabel = it.type === 'HOTEL' ? 'Hotel' : it.type === 'CAB' ? 'Cab' : it.type === 'ACTIVITY' ? 'Activity' : '';
+                          return (
+                            <p key={it._id} className="text-xs text-muted-foreground leading-relaxed pl-4">
+                              &bull; {typeLabel ? <strong className="text-slate-700">{typeLabel}: </strong> : ''}
+                              {it.description || it.title}
+                            </p>
+                          );
+                        })}
                       </div>
                     ))}
                   </div>
@@ -1152,103 +1443,242 @@ export function LeadDetailPage() {
                 </div>
                 <p className="text-xl font-bold tracking-tight text-slate-900">₹{(lead.packagePrice || 0).toLocaleString()}</p>
               </div>
+
+              {/* Direct Payments */}
+              {lead.transactions && lead.transactions.some(tx => tx.type === 'CLIENT_DIRECT_VENDOR') && (
+                <div className="space-y-3 pt-2">
+                  <h3 className="font-bold text-xs border-b pb-1 text-slate-800">Direct Payments Paid On-Site</h3>
+                  <div className="space-y-2">
+                    {lead.transactions
+                      .filter(tx => tx.type === 'CLIENT_DIRECT_VENDOR')
+                      .map((tx) => (
+                        <div key={tx._id} className="flex items-center justify-between p-3.5 rounded-2xl border border-dashed border-purple-200 bg-purple-50/20 text-xs">
+                          <div className="space-y-0.5">
+                            <span className="font-semibold text-slate-700">
+                              {tx.componentTitle || 'On-Site Vendor Payment'}
+                            </span>
+                            <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                              <span>Paid on: {tx.paymentDate ? new Date(tx.paymentDate).toLocaleDateString() : new Date(tx.createdAt).toLocaleDateString()}</span>
+                              {tx.notes && <span>&bull; {tx.notes}</span>}
+                            </div>
+                          </div>
+                          <span className="font-bold text-purple-700">₹{tx.amount.toLocaleString()}</span>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
 
         {/* 4. Booking & Payment Ledger */}
         <TabsContent value="payments" className="mt-6 space-y-6">
-          <div className="grid gap-6 md:grid-cols-3">
-            {/* Left Ledger parameters form */}
-            <Card className="md:col-span-2 border-slate-100 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base">Payment Ledger</CardTitle>
-                <CardDescription>Logs the manual payment confirmation. Automatically calculates outstanding balance.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={handlePaymentSubmit(onSavePayment)} className="space-y-4">
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="payPrice">Package Price (Selling Price) *</Label>
-                      <Input
-                        id="payPrice"
-                        type="number"
-                        defaultValue={lead.packagePrice || 0}
-                        required
-                        {...registerPayment('packagePrice')}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="payAdvance">Advance Payment Amount</Label>
-                      <Input
-                        id="payAdvance"
-                        type="number"
-                        defaultValue={lead.advanceAmount || 0}
-                        {...registerPayment('advanceAmount')}
-                      />
-                    </div>
+          <div className="grid gap-6 lg:grid-cols-3">
+            {/* Left Transaction Ledger */}
+            <div className="lg:col-span-2 space-y-6">
+              <Card className="border-slate-100 shadow-sm">
+                <CardHeader className="pb-4 border-b flex flex-row items-center justify-between gap-4 flex-wrap">
+                  <div>
+                    <CardTitle className="text-base">Transactions Ledger</CardTitle>
+                    <CardDescription>Comprehensive ledger tracking client payments, company disbursements, and spot payments.</CardDescription>
                   </div>
-
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="payDate">Payment Date</Label>
-                      <Input
-                        id="payDate"
-                        type="date"
-                        defaultValue={lead.paymentDate ? new Date(lead.paymentDate).toISOString().split('T')[0] : ''}
-                        {...registerPayment('paymentDate')}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="payMode">Payment Mode</Label>
-                      <Input
-                        id="payMode"
-                        placeholder="e.g. Bank Transfer, GPay, QR"
-                        defaultValue={lead.paymentMode || ''}
-                        {...registerPayment('paymentMode')}
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="payRef">Transaction Reference ID</Label>
-                      <Input
-                        id="payRef"
-                        placeholder="Ref ID"
-                        defaultValue={lead.transactionReference || ''}
-                        {...registerPayment('transactionReference')}
-                      />
-                    </div>
-                  </div>
-
-                  <Button type="submit" className="bg-emerald-600 hover:bg-emerald-700 gap-1 rounded-full px-5">
-                    Save Ledger Updates
+                  <Button onClick={handleOpenAddTransaction} className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5 size-sm rounded-lg">
+                    <Plus className="h-4 w-4" /> Log Transaction
                   </Button>
-                </form>
-              </CardContent>
-            </Card>
+                </CardHeader>
+                <CardContent className="pt-6 space-y-6">
+                  {/* Client Summary Row */}
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Customer Payment Metrics</h4>
+                    <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
+                      <div className="p-4 border border-slate-100 rounded-xl bg-slate-50/50">
+                        <span className="text-[10px] text-slate-400 font-semibold uppercase">Selling Price</span>
+                        <p className="text-lg font-bold text-slate-800 mt-1">₹{(lead.packagePrice || 0).toLocaleString()}</p>
+                      </div>
+                      <div className="p-4 border border-slate-100 rounded-xl bg-slate-50/50">
+                        <span className="text-[10px] text-slate-400 font-semibold uppercase">Total Client Paid</span>
+                        <p className="text-lg font-bold text-slate-800 mt-1">₹{(lead.totalPaidByClient || 0).toLocaleString()}</p>
+                        {lead.clientDirectPaid > 0 && (
+                          <span className="text-[9px] text-purple-600 font-medium">(₹{lead.clientDirectPaid.toLocaleString()} direct to vendors)</span>
+                        )}
+                      </div>
+                      <div className={`p-4 border rounded-xl ${lead.remainingAmount > 0 ? 'bg-rose-50/30 border-rose-100/80 text-rose-950' : 'bg-emerald-50/30 border-emerald-100/80 text-emerald-950'}`}>
+                        <span className="text-[10px] text-slate-400 font-semibold uppercase">Client Balance Owed</span>
+                        <p className={`text-lg font-bold mt-1 ${lead.remainingAmount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                          ₹{(lead.remainingAmount || 0).toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
 
-            {/* Right WhatsApp template guides */}
-            <Card className="border-slate-100 shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-1.5 text-emerald-600">
-                  <Share2 className="h-5 w-5" /> WhatsApp Messaging
-                </CardTitle>
-                <CardDescription>Quick professional templates sent manually to traveler mobile phone.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 pt-2">
-                <Button variant="outline" className="w-full justify-start text-xs font-semibold gap-2" onClick={sendPackageSummary}>
-                  <Send className="h-3.5 w-3.5 text-emerald-600" /> Send Package Summary
-                </Button>
-                <Button variant="outline" className="w-full justify-start text-xs font-semibold gap-2" onClick={sendFullItinerary}>
-                  <Send className="h-3.5 w-3.5 text-emerald-600" /> Send Full Itinerary
-                </Button>
-                <Button variant="outline" className="w-full justify-start text-xs font-semibold gap-2" onClick={() => triggerWhatsApp(`Hello ${lead.name},\n\nHere is your Quote Confirmation Link: ${window.location.origin}/packages`)}>
-                  <Send className="h-3.5 w-3.5 text-emerald-600" /> Send Quotation Details
-                </Button>
-                <Button variant="outline" className="w-full justify-start text-xs font-semibold gap-2" onClick={() => triggerWhatsApp(`Hello ${lead.name},\n\nWe have confirmed your booking! Outstanding balance is: ₹${(lead.packagePrice - lead.advanceAmount || 0).toLocaleString()}.\n\nThank you for choosing us.`)}>
-                  <Send className="h-3.5 w-3.5 text-emerald-600" /> Send Confirmed Booking Details
-                </Button>
-              </CardContent>
-            </Card>
+                  {/* Vendor Summary Row */}
+                  <div className="space-y-2 pt-2 border-t border-slate-100">
+                    <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Vendor Expense Metrics</h4>
+                    <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
+                      <div className="p-4 border border-slate-100 rounded-xl bg-slate-50/50">
+                        <span className="text-[10px] text-slate-400 font-semibold uppercase">Total Cost (Expenses)</span>
+                        <p className="text-lg font-bold text-slate-800 mt-1">₹{(lead.totalExpenses || 0).toLocaleString()}</p>
+                      </div>
+                      <div className="p-4 border border-slate-100 rounded-xl bg-slate-50/50">
+                        <span className="text-[10px] text-slate-400 font-semibold uppercase">Paid to Vendors</span>
+                        <p className="text-lg font-bold text-slate-800 mt-1">₹{(lead.totalPaidToVendors || 0).toLocaleString()}</p>
+                        <span className="text-[9px] text-slate-400 block mt-0.5">
+                          Co: ₹{(lead.companyPaidToVendors || 0).toLocaleString()} | Cl: ₹{(lead.clientDirectPaid || 0).toLocaleString()}
+                        </span>
+                      </div>
+                      <div className={`p-4 border rounded-xl ${lead.remainingVendorBalance > 0 ? 'bg-amber-50/30 border-amber-100/80 text-amber-950' : 'bg-slate-50/50 border-slate-100 text-slate-800'}`}>
+                        <span className="text-[10px] text-slate-400 font-semibold uppercase">Vendor Owed Balance</span>
+                        <p className={`text-lg font-bold mt-1 ${lead.remainingVendorBalance > 0 ? 'text-amber-600' : 'text-slate-600'}`}>
+                          ₹{(lead.remainingVendorBalance || 0).toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Ledger Table */}
+                  <div className="space-y-2.5 pt-4 border-t border-slate-100">
+                    <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Audit transaction history</h4>
+                    <div className="border border-slate-100 rounded-xl overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs text-left">
+                          <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                            <tr>
+                              <th className="px-4 py-2.5">Date</th>
+                              <th className="px-4 py-2.5">Transaction Type</th>
+                              <th className="px-4 py-2.5 text-right">Amount</th>
+                              <th className="px-4 py-2.5">Reference / Notes</th>
+                              <th className="px-4 py-2.5 text-center">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 bg-white">
+                            {!lead.transactions || lead.transactions.length === 0 ? (
+                              <tr>
+                                <td colSpan="5" className="px-4 py-8 text-center text-slate-400 italic">
+                                  No transaction records found. Click "Log Transaction" above to add the initial customer payment or vendor advance.
+                                </td>
+                              </tr>
+                            ) : (
+                              lead.transactions.map((tx) => {
+                                const typeBadge = 
+                                  tx.type === 'CLIENT_PAYMENT' ? { label: 'Client Payment', bg: 'bg-emerald-50 text-emerald-700 border-emerald-100' } :
+                                  tx.type === 'CLIENT_DIRECT_VENDOR' ? { label: 'Client Direct Vendor', bg: 'bg-purple-50 text-purple-700 border-purple-100' } :
+                                  { label: 'Company Vendor', bg: 'bg-indigo-50 text-indigo-700 border-indigo-100' };
+
+                                return (
+                                  <tr key={tx._id} className="hover:bg-slate-50/40">
+                                    <td className="px-4 py-3 whitespace-nowrap text-slate-500 font-medium">
+                                      {tx.paymentDate ? new Date(tx.paymentDate).toLocaleDateString() : 'N/A'}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                      <div className="space-y-0.5">
+                                        <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold border ${typeBadge.bg}`}>
+                                          {typeBadge.label}
+                                        </span>
+                                        {tx.componentTitle && (
+                                          <p className="text-[10px] text-slate-400 font-medium truncate max-w-[200px]" title={tx.componentTitle}>
+                                            🔗 {tx.componentTitle}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td className="px-4 py-3 text-right font-bold text-slate-800 whitespace-nowrap">
+                                      ₹{tx.amount.toLocaleString()}
+                                    </td>
+                                    <td className="px-4 py-3 text-slate-600 max-w-[280px]">
+                                      <div className="space-y-0.5">
+                                        {(tx.paymentMode || tx.transactionReference) && (
+                                          <p className="text-[10px] text-slate-500 font-semibold uppercase">
+                                            {tx.paymentMode || 'N/A'} {tx.transactionReference ? `(${tx.transactionReference})` : ''}
+                                          </p>
+                                        )}
+                                        {tx.notes && <p className="text-[10px] text-slate-400 italic leading-relaxed">{tx.notes}</p>}
+                                      </div>
+                                    </td>
+                                    <td className="px-4 py-3 text-center whitespace-nowrap">
+                                      <div className="flex items-center justify-center gap-1">
+                                        <Button size="icon" variant="ghost" className="h-7 w-7 text-slate-400 hover:text-slate-900" onClick={() => handleOpenEditTransaction(tx)}>
+                                          <Edit2 className="h-3.5 w-3.5" />
+                                        </Button>
+                                        <Button size="icon" variant="ghost" className="h-7 w-7 text-rose-400 hover:text-rose-600" onClick={() => deleteTransaction.mutate({ id, transactionId: tx._id })}>
+                                          <Trash2 className="h-3.5 w-3.5" />
+                                        </Button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Right Package details editor */}
+            <div className="space-y-6">
+              <Card className="border-slate-100 shadow-sm">
+                <CardHeader>
+                  <CardTitle className="text-base">Selling Configuration</CardTitle>
+                  <CardDescription>Define the contract selling price to calculate client balances and margins.</CardDescription>
+                </CardHeader>
+                <CardContent className="pt-2">
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="packageSellingPrice" className="text-xs">Package Selling Price (₹)</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          id="packageSellingPrice"
+                          type="number"
+                          placeholder="Price"
+                          value={packagePriceVal}
+                          onChange={(e) => setPackagePriceVal(e.target.value)}
+                          className="font-bold text-slate-800"
+                        />
+                        <Button
+                          type="button"
+                          onClick={handleUpdatePackagePrice}
+                          disabled={updatePayment.isLoading}
+                          className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-4 rounded-lg"
+                        >
+                          Update
+                        </Button>
+                      </div>
+                      <p className="text-[10px] text-slate-400 leading-normal">
+                        Saves manually. Affects profit margin health checks and outstanding calculation balances.
+                      </p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* WhatsApp guides */}
+              <Card className="border-slate-100 shadow-sm">
+                <CardHeader className="pb-3 border-b">
+                  <CardTitle className="text-base flex items-center gap-1.5 text-blue-600">
+                    <Share2 className="h-5 w-5" /> WhatsApp Billing Alerts
+                  </CardTitle>
+                  <CardDescription>Direct client communications with updated transaction balances.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 pt-4">
+                  <Button variant="outline" className="w-full justify-start text-xs font-semibold gap-2 border-slate-200" onClick={sendPackageSummary}>
+                    <Send className="h-3.5 w-3.5 text-blue-600" /> Send Price Quotation
+                  </Button>
+                  <Button variant="outline" className="w-full justify-start text-xs font-semibold gap-2 border-slate-200" onClick={sendFullItinerary}>
+                    <Send className="h-3.5 w-3.5 text-blue-600" /> Send Day-wise Itinerary
+                  </Button>
+                  <Button variant="outline" className="w-full justify-start text-xs font-semibold gap-2 border-slate-200" onClick={() => triggerWhatsApp(`Hello ${lead.name},\n\nWe have received your payment summary log.\n\nTotal Paid: ₹${(lead.totalPaidByClient || 0).toLocaleString()}\nOutstanding Balance: ₹${(lead.remainingAmount || 0).toLocaleString()}.\n\nThank you for choosing us.`)}>
+                    <Send className="h-3.5 w-3.5 text-blue-600" /> Send Payment Receipt
+                  </Button>
+                  <Button variant="outline" className="w-full justify-start text-xs font-semibold gap-2 border-slate-200" onClick={() => triggerWhatsApp(`Hello ${lead.name},\n\nWe have updated your booking ledger details.\n\nTotal Package: ₹${(lead.packagePrice || 0).toLocaleString()}\nTotal Paid: ₹${(lead.totalPaidByClient || 0).toLocaleString()}\nOutstanding Owed: ₹${(lead.remainingAmount || 0).toLocaleString()}.\n\nPlease arrange for the settlement.`)}>
+                    <Send className="h-3.5 w-3.5 text-blue-600" /> Send Balance Due Alert
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
           </div>
         </TabsContent>
 
@@ -1303,7 +1733,7 @@ export function LeadDetailPage() {
             </div>
             <DialogFooter className="pt-2">
               <Button variant="outline" onClick={() => setDayModalOpen(false)}>Cancel</Button>
-              <Button onClick={handleSaveDay} className="bg-emerald-600 hover:bg-emerald-700">Save</Button>
+              <Button onClick={handleSaveDay} className="bg-blue-600 hover:bg-blue-700">Save</Button>
             </DialogFooter>
           </div>
         </DialogContent>
@@ -1311,73 +1741,82 @@ export function LeadDetailPage() {
 
       {/* Itinerary Item Component Modal Dialog */}
       <Dialog open={itemModalOpen} onOpenChange={setItemModalOpen}>
-        <DialogContent className="max-w-5xl md:max-w-6xl w-[95vw] rounded-2xl p-6 overflow-hidden">
+        <DialogContent className={`w-[95vw] max-h-[90vh] overflow-y-auto rounded-2xl p-6 ${(!editingItem && ['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type'))) ? 'max-w-4xl md:max-w-5xl' : 'max-w-3xl md:max-w-4xl'}`}>
           <DialogHeader className="pb-4 border-b">
             <DialogTitle>{editingItem ? 'Edit Component Item' : 'Add Itinerary Component'}</DialogTitle>
             <DialogDescription>Attach Hotel details, Cabs operators, sightseeing logs or meals.</DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleItemSubmit(onSaveItem)} className="space-y-6 pt-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
+            <div className={`grid grid-cols-1 gap-6 items-start ${(!editingItem && ['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type'))) ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
               
               {/* Column 1: General Info */}
-              <div className="space-y-4">
-                <div className="bg-slate-50 p-4 rounded-xl space-y-4 border border-slate-100/80">
-                  <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">General Information</p>
-                  
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Component Type *</Label>
-                    <Select
-                      value={watchItem('type') || 'HOTEL'}
-                      onValueChange={(val) => setItemValue('type', val)}
-                    >
-                      <SelectTrigger className="bg-white">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="HOTEL">Hotel Partner</SelectItem>
-                        <SelectItem value="CAB">Cab Operator</SelectItem>
-                        <SelectItem value="ACTIVITY">Activity Provider</SelectItem>
-                        <SelectItem value="MEALS">Meals Details</SelectItem>
-                        <SelectItem value="TRANSFER">Transfer Route</SelectItem>
-                        <SelectItem value="SIGHTSEEING">Sightseeing Stop</SelectItem>
-                        <SelectItem value="CUSTOM">Custom Section</SelectItem>
-                      </SelectContent>
-                    </Select>
+              {(!editingItem || !['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type'))) && (
+                <div className="space-y-4">
+                  <div className="bg-slate-50 p-4 rounded-xl space-y-4 border border-slate-100/80">
+                    <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">General Information</p>
+                    
+                    {!editingItem ? (
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Component Type *</Label>
+                        <Select
+                          value={watchItem('type') || 'HOTEL'}
+                          onValueChange={(val) => setItemValue('type', val)}
+                        >
+                          <SelectTrigger className="bg-white">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="HOTEL">Hotel Partner</SelectItem>
+                            <SelectItem value="CAB">Cab Operator</SelectItem>
+                            <SelectItem value="ACTIVITY">Activity Provider</SelectItem>
+                            <SelectItem value="MEALS">Meals Details</SelectItem>
+                            <SelectItem value="TRANSFER">Transfer Route</SelectItem>
+                            <SelectItem value="SIGHTSEEING">Sightseeing Stop</SelectItem>
+                            <SelectItem value="CUSTOM">Custom Section</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : (
+                      <div className="text-xs font-bold text-slate-700 bg-white border border-slate-100 rounded-lg p-2.5">
+                        Component Type: <span className="text-slate-500 font-semibold">{watchItem('type')}</span>
+                      </div>
+                    )}
+
+                    {!['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type')) && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="itemTime" className="text-xs">Schedule Time (Optional)</Label>
+                        <Input id="itemTime" placeholder="e.g. Morning, 09:00 AM" {...registerItem('time')} className="bg-white" />
+                      </div>
+                    )}
+
+                    {!['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type')) && (
+                      <>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="itemTitle" className="text-xs">Item Label / Name *</Label>
+                          <Input id="itemTitle" placeholder="e.g. Solang Valley Cab Pickup" required={!['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type'))} {...registerItem('title')} className="bg-white" />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <Label htmlFor="itemDesc" className="text-xs">Itinerary Description (Customer Facing)</Label>
+                          <Textarea id="itemDesc" placeholder="Narrative visible in client quotation details..." {...registerItem('description')} className="min-h-[100px] bg-white resize-none" />
+                        </div>
+                      </>
+                    )}
+
+                    {['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type')) && (
+                      <div className="text-[11px] text-slate-500 leading-relaxed bg-white border border-dashed rounded-lg p-3">
+                        This component type uses automated descriptions generated from specific partner parameters on the right.
+                      </div>
+                    )}
                   </div>
-
-                  {!['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type')) && (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="itemTime" className="text-xs">Schedule Time (Optional)</Label>
-                      <Input id="itemTime" placeholder="e.g. Morning, 09:00 AM" {...registerItem('time')} className="bg-white" />
-                    </div>
-                  )}
-
-                  {!['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type')) && (
-                    <>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="itemTitle" className="text-xs">Item Label / Name *</Label>
-                        <Input id="itemTitle" placeholder="e.g. Solang Valley Cab Pickup" required={!['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type'))} {...registerItem('title')} className="bg-white" />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <Label htmlFor="itemDesc" className="text-xs">Itinerary Description (Customer Facing)</Label>
-                        <Textarea id="itemDesc" placeholder="Narrative visible in client quotation details..." {...registerItem('description')} className="min-h-[100px] bg-white resize-none" />
-                      </div>
-                    </>
-                  )}
-
-                  {['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type')) && (
-                    <div className="text-[11px] text-slate-500 leading-relaxed bg-white border border-dashed rounded-lg p-3">
-                      This component type uses automated descriptions generated from specific partner parameters on the right.
-                    </div>
-                  )}
                 </div>
-              </div>
+              )}
 
               {/* Column 2: Specific Partner details */}
-              <div className="space-y-4">
-                {watchItem('type') === 'HOTEL' && (
+              {['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type')) && (
+                <div className="space-y-4">
+                  {watchItem('type') === 'HOTEL' && (
                   <div className="bg-slate-50 p-4 rounded-xl space-y-4 border border-slate-100/80">
                     <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">Hotel Specific Details</p>
                     
@@ -1431,6 +1870,11 @@ export function LeadDetailPage() {
                         const vend = vendors.find(v => v.id === val);
                         setItemValue('componentDetails.vendorId', val);
                         setItemValue('componentDetails.vendorName', vend?.name || '');
+                        if (vend) {
+                          setItemValue('componentDetails.hotelName', vend.name || '');
+                          setItemValue('componentDetails.providerPhone', vend.phone || '');
+                          setItemValue('componentDetails.providerAddress', vend.location || '');
+                        }
                       }}>
                         <SelectTrigger className="bg-white"><SelectValue placeholder="Select Vendor" /></SelectTrigger>
                         <SelectContent>
@@ -1439,6 +1883,17 @@ export function LeadDetailPage() {
                           ))}
                         </SelectContent>
                       </Select>
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs" htmlFor="hotelPhoneInput">Hotel Phone</Label>
+                        <Input id="hotelPhoneInput" placeholder="Hotel Phone" {...registerItem('componentDetails.providerPhone')} className="bg-white" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs" htmlFor="hotelAddressInput">Hotel Address</Label>
+                        <Input id="hotelAddressInput" placeholder="Hotel Address" {...registerItem('componentDetails.providerAddress')} className="bg-white" />
+                      </div>
                     </div>
 
                     <div className="grid gap-3 grid-cols-2">
@@ -1521,31 +1976,27 @@ export function LeadDetailPage() {
                       <Input id="actPrice" type="number" min={0} defaultValue={0} {...registerItem('componentDetails.customerPrice')} className="bg-white" />
                     </div>
 
-                    <div className="space-y-1.5">
-                      <Label className="text-xs" htmlFor="actVendorSelect">Activity Provider Vendor</Label>
-                      <Select value={watchItem('componentDetails.vendorId') || ''} onValueChange={(val) => {
-                        const vend = vendors.find(v => v.id === val);
-                        setItemValue('componentDetails.vendorId', val);
-                        setItemValue('componentDetails.vendorName', vend?.name || '');
-                      }}>
-                        <SelectTrigger className="bg-white"><SelectValue placeholder="Select Provider" /></SelectTrigger>
-                        <SelectContent>
-                          {vendors.filter(v => v.type === 'ACTIVITY_PROVIDER').map(v => (
-                            <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+
+
+                    <div className="space-y-4">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs" htmlFor="actProvName">Provider Name</Label>
+                        <Input id="actProvName" placeholder="Provider Name" {...registerItem('componentDetails.providerName')} className="bg-white" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs" htmlFor="actProvPhone">Provider Phone</Label>
+                        <Input id="actProvPhone" placeholder="Provider Phone" {...registerItem('componentDetails.providerPhone')} className="bg-white" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs" htmlFor="actProvAddress">Provider Address</Label>
+                        <Input id="actProvAddress" placeholder="Provider Address" {...registerItem('componentDetails.providerAddress')} className="bg-white" />
+                      </div>
                     </div>
                   </div>
                 )}
 
-                {!['HOTEL', 'CAB', 'ACTIVITY'].includes(watchItem('type')) && (
-                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-100/80 h-full flex flex-col justify-center items-center text-center py-12 text-slate-400">
-                    <Sparkles className="h-8 w-8 mb-2 text-slate-300" />
-                    <p className="text-xs">No specific partner parameters required for this type.</p>
-                  </div>
-                )}
-              </div>
+                </div>
+              )}
 
               {/* Column 3: Supplier Payment & Driver/Representative details */}
               <div className="space-y-4">
@@ -1572,8 +2023,14 @@ export function LeadDetailPage() {
 
                   <div className="grid gap-3 grid-cols-2">
                     <div className="space-y-1.5">
-                      <Label className="text-xs" htmlFor="itemPaidAmount">Payment Paid (₹)</Label>
-                      <Input id="itemPaidAmount" type="number" min={0} placeholder="Amount Paid" {...registerItem('componentDetails.paidAmount')} className="bg-white" />
+                      <Label className="text-xs font-semibold" htmlFor="itemPaidAmount">Total Paid (₹)</Label>
+                      <Input
+                        id="itemPaidAmount"
+                        type="number"
+                        readOnly
+                        value={(Number(watchItem('componentDetails.paidAmount')) || 0) + (Number(watchItem('componentDetails.advanceAmount')) || 0)}
+                        className="bg-slate-100 font-semibold text-slate-700 cursor-not-allowed border-slate-200"
+                      />
                     </div>
                     <div className="space-y-1.5">
                       <Label className="text-xs" htmlFor="itemRemainingAmount">Remaining Bal (₹)</Label>
@@ -1590,6 +2047,82 @@ export function LeadDetailPage() {
                         }
                         className="bg-slate-100 text-slate-600 cursor-not-allowed border-slate-200"
                       />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">Booking Status *</Label>
+                    <Select
+                      value={watchItem('componentDetails.bookingStatus') || 'Pending'}
+                      onValueChange={(val) => setItemValue('componentDetails.bookingStatus', val)}
+                    >
+                      <SelectTrigger className="bg-white text-xs h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Pending">Pending</SelectItem>
+                        <SelectItem value="Booked">Booked</SelectItem>
+                        <SelectItem value="Confirmed">Confirmed</SelectItem>
+                        <SelectItem value="Cancelled">Cancelled</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {/* Log Payments Section */}
+                  <div className="space-y-3 pt-3 border-t border-emerald-100/50">
+                    <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">Log Payment Transactions</p>
+                    
+                    {/* Add Payment Form */}
+                    <div className="bg-white p-2.5 rounded-lg border border-slate-200/80 space-y-2">
+                      <div className="grid gap-2 grid-cols-2">
+                        <div className="space-y-1">
+                          <Label className="text-[10px] font-semibold text-slate-500">Amount (₹)</Label>
+                          <Input
+                            type="number"
+                            min={1}
+                            placeholder="e.g. 200"
+                            value={newPayAmount}
+                            onChange={(e) => setNewPayAmount(e.target.value)}
+                            className="bg-white h-7 text-xs px-2"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddLocalPayment();
+                              }
+                            }}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[10px] font-semibold text-slate-500">Paid By</Label>
+                          <Select value={newPayPayer} onValueChange={newPayPayer => setNewPayPayer(newPayPayer)}>
+                            <SelectTrigger className="bg-white h-7 text-xs px-2"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="Company">Company</SelectItem>
+                              <SelectItem value="Client">Client (Direct)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        onClick={handleAddLocalPayment}
+                        className="w-full bg-[#166534] hover:bg-[#14532d] text-white text-xs h-7 rounded-md font-semibold"
+                      >
+                        Add Payment Entry
+                      </Button>
+                    </div>
+
+                    {/* View Payments Button */}
+                    <div className="pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setPaymentHistoryModalOpen(true)}
+                        className="w-full text-xs h-8 border-[#166534] text-[#166534] hover:bg-[#166534]/10 font-semibold flex items-center justify-center gap-1.5 rounded-lg"
+                      >
+                        <FileText size={13} />
+                        View Logged Payments ({(watchItem('componentDetails.payments') || []).length})
+                      </Button>
                     </div>
                   </div>
 
@@ -1619,9 +2152,160 @@ export function LeadDetailPage() {
 
             <DialogFooter className="pt-4 border-t flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setItemModalOpen(false)}>Cancel</Button>
-              <Button type="submit" className="bg-emerald-600 hover:bg-emerald-700">Save Component</Button>
+              <Button type="submit" className="bg-blue-600 hover:bg-blue-700">Save Component</Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Payment History Dialog Modal */}
+      <Dialog open={paymentHistoryModalOpen} onOpenChange={setPaymentHistoryModalOpen}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Payment History: {watchItem('title') || 'Component'}</DialogTitle>
+            <DialogDescription>Review, edit, or delete logged payment entries.</DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-3 py-4 max-h-[300px] overflow-y-auto pr-1">
+            {/* Special row for Advance Payment */}
+            <div className="flex justify-between items-center bg-blue-50/50 border border-blue-100 rounded-xl p-3 text-sm shadow-xs">
+              {isEditingAdvance ? (
+                <div className="flex gap-2 items-center w-full">
+                  <Input
+                    type="number"
+                    className="h-8 text-sm w-24 bg-white"
+                    value={editingAdvanceAmount}
+                    onChange={(e) => setEditingAdvanceAmount(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSaveEditAdvance();
+                      }
+                    }}
+                  />
+                  <span className="text-xs text-slate-500 font-semibold">(Advance Payment)</span>
+                  <button
+                    type="button"
+                    onClick={handleSaveEditAdvance}
+                    className="text-blue-600 hover:text-blue-700 font-bold text-xs ml-auto"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingAdvance(false)}
+                    className="text-slate-500 hover:text-slate-700 text-xs ml-1"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <span className="font-bold text-slate-800">₹{watchItem('componentDetails.advanceAmount') || 0}</span>
+                    <span className="text-blue-700/80 font-medium ml-1.5">
+                      (Advance Payment)
+                    </span>
+                  </div>
+                  <div className="flex gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleStartEditAdvance}
+                      className="text-slate-400 hover:text-blue-600 p-1"
+                      title="Edit advance payment"
+                    >
+                      <Edit2 size={14} />
+                    </button>
+                    {/* No delete button for Advance payment */}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {(watchItem('componentDetails.payments') || []).map((pay, pIdx) => {
+              const isEditing = editingPayIndex === pIdx;
+              return (
+                <div
+                  key={pIdx}
+                  className="flex justify-between items-center bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm shadow-xs"
+                >
+                  {isEditing ? (
+                    <div className="flex gap-2 items-center w-full">
+                      <Input
+                        type="number"
+                        className="h-8 text-sm w-24 bg-white"
+                        value={editingPayAmount}
+                        onChange={(e) => setEditingPayAmount(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveEditLocalPayment(pIdx);
+                          }
+                        }}
+                      />
+                      <Select value={editingPayPayer} onValueChange={setEditingPayPayer}>
+                        <SelectTrigger className="h-8 text-sm bg-white w-28 px-2"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Company">Company</SelectItem>
+                          <SelectItem value="Client">Client</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveEditLocalPayment(pIdx)}
+                        className="text-emerald-600 hover:text-emerald-700 font-bold text-xs"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPayIndex(null)}
+                        className="text-slate-500 hover:text-slate-700 text-xs ml-1"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div>
+                        <span className="font-bold text-slate-800">₹{pay.amount}</span>
+                        <span className="text-slate-500 ml-1.5">
+                          paid by {pay.paidBy === 'Client' ? 'Customer directly' : 'Company'}
+                        </span>
+                      </div>
+                      <div className="flex gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditLocalPayment(pIdx, pay)}
+                          className="text-slate-400 hover:text-blue-600 p-1"
+                          title="Edit payment"
+                        >
+                          <Edit2 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLocalPayment(pIdx)}
+                          className="text-slate-400 hover:text-red-600 p-1"
+                          title="Delete payment"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+            {(watchItem('componentDetails.payments') || []).length === 0 && (
+              <p className="text-xs text-slate-400 text-center py-6 italic bg-slate-50 border border-dashed rounded-xl">
+                No logged payments for this item yet.
+              </p>
+            )}
+          </div>
+          
+          <DialogFooter className="pt-2">
+            <Button type="button" className="bg-[#166534] hover:bg-[#14532d] text-white font-semibold" onClick={() => setPaymentHistoryModalOpen(false)}>Done</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -1630,39 +2314,13 @@ export function LeadDetailPage() {
         <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>
             <DialogTitle>{editingExpense ? 'Edit Expense Record' : 'Log New Expense Entry'}</DialogTitle>
-            <DialogDescription>Input cost parameters, category labels, and notes.</DialogDescription>
+            <DialogDescription>Input cost parameters, labels, and notes.</DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleExpenseSubmit(onSaveExpense)} className="space-y-4 py-2">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="expLabel">Expense Label *</Label>
-                <Input id="expLabel" placeholder="e.g. Fuel Allowance / Permits" required {...registerExpense('label')} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Category *</Label>
-                <Select
-                  defaultValue="Hotel"
-                  onValueChange={(val) => setExpenseValue('category', val)}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Hotel">Hotel Partner</SelectItem>
-                    <SelectItem value="Cab">Cab operator</SelectItem>
-                    <SelectItem value="Activities">Activities</SelectItem>
-                    <SelectItem value="Meals">Meals</SelectItem>
-                    <SelectItem value="Fuel">Fuel</SelectItem>
-                    <SelectItem value="Toll">Toll</SelectItem>
-                    <SelectItem value="Parking">Parking</SelectItem>
-                    <SelectItem value="Permits">Permits</SelectItem>
-                    <SelectItem value="Driver Allowance">Driver Allowance</SelectItem>
-                    <SelectItem value="Taxes">Taxes</SelectItem>
-                    <SelectItem value="Miscellaneous">Miscellaneous</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="expLabel">Expense Label *</Label>
+              <Input id="expLabel" placeholder="e.g. Fuel Allowance / Permits" required {...registerExpense('label')} />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -1678,7 +2336,7 @@ export function LeadDetailPage() {
 
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setExpenseModalOpen(false)}>Cancel</Button>
-              <Button type="submit" className="bg-emerald-600 hover:bg-emerald-700">Save Entry</Button>
+              <Button type="submit" className="bg-blue-600 hover:bg-blue-700">Save Entry</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -1773,9 +2431,190 @@ export function LeadDetailPage() {
 
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setLeadEditModalOpen(false)}>Cancel</Button>
-              <Button type="submit" className="bg-emerald-600 hover:bg-emerald-700">Save Changes</Button>
+              <Button type="submit" className="bg-blue-600 hover:bg-blue-700">Save Changes</Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Log/Edit Transaction Modal Dialog */}
+      <Dialog open={transactionModalOpen} onOpenChange={setTransactionModalOpen}>
+        <DialogContent className="max-w-md rounded-2xl bg-white border border-slate-100">
+          <DialogHeader>
+            <DialogTitle>{editingTransaction ? 'Edit Transaction Log' : 'Log New Transaction'}</DialogTitle>
+            <DialogDescription>
+              Record client payments, company disbursements to vendors, or direct-to-vendor on-site client payments.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleTxSubmit(onSaveTransaction)} className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Transaction Type *</Label>
+              <Select
+                value={watchTx('type') || 'CLIENT_PAYMENT'}
+                onValueChange={(val) => setTxValue('type', val)}
+              >
+                <SelectTrigger className="bg-white text-xs h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CLIENT_PAYMENT">Client Payment to Company (Advance/Installment)</SelectItem>
+                  <SelectItem value="CLIENT_DIRECT_VENDOR">Client Direct Payment to Vendor (On-Site)</SelectItem>
+                  <SelectItem value="COMPANY_VENDOR">Company Payment to Vendor (Direct)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-3 grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs" htmlFor="txAmount">Amount (₹) *</Label>
+                <Input id="txAmount" type="number" min={1} required {...registerTx('amount')} className="bg-white text-xs h-9" />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs" htmlFor="txDate">Transaction Date *</Label>
+                <Input id="txDate" type="date" required {...registerTx('paymentDate')} className="bg-white text-xs h-9" />
+              </div>
+            </div>
+
+            <div className="grid gap-3 grid-cols-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold" htmlFor="txMode">Payment Mode</Label>
+                <Select
+                  value={watchTx('paymentMode') || 'Bank Transfer'}
+                  onValueChange={(val) => setTxValue('paymentMode', val)}
+                >
+                  <SelectTrigger className="bg-white text-xs h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
+                    <SelectItem value="UPI / GPay / PhonePe">UPI / GPay / PhonePe</SelectItem>
+                    <SelectItem value="Cash">Cash</SelectItem>
+                    <SelectItem value="Credit / Debit Card">Credit / Debit Card</SelectItem>
+                    <SelectItem value="Cheque">Cheque</SelectItem>
+                    <SelectItem value="Other">Other</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs" htmlFor="txRef">Transaction Reference</Label>
+                <Input id="txRef" placeholder="e.g. UTR / Tx ID" {...registerTx('transactionReference')} className="bg-white text-xs h-9" />
+              </div>
+            </div>
+
+            {/* If type is vendor payment, show component drop down */}
+            {['CLIENT_DIRECT_VENDOR', 'COMPANY_VENDOR'].includes(watchTx('type')) && (
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Link to Itinerary Component *</Label>
+                <Select
+                  value={watchTx('componentId') || ''}
+                  onValueChange={(val) => setTxValue('componentId', val)}
+                >
+                  <SelectTrigger className="bg-white text-xs h-9">
+                    <SelectValue placeholder="Select hotel, cab, or activity..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {linkableComponents.length === 0 ? (
+                      <SelectItem disabled value="none">No itinerary items found</SelectItem>
+                    ) : (
+                      linkableComponents.map((comp) => (
+                        <SelectItem key={comp.id} value={comp.id}>{comp.label}</SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <Label className="text-xs" htmlFor="txNotes">Notes / Description (Optional)</Label>
+              <Textarea id="txNotes" placeholder="e.g. advance paid to cab driver, final installment check-out payment..." {...registerTx('notes')} className="min-h-[80px] text-xs resize-none" />
+            </div>
+
+            <DialogFooter className="pt-2">
+              <Button type="button" variant="outline" onClick={() => setTransactionModalOpen(false)}>Cancel</Button>
+              <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
+                {editingTransaction ? 'Update Log' : 'Save Transaction'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isCouponsModalOpen} onOpenChange={setIsCouponsModalOpen}>
+        <DialogContent className="max-w-2xl rounded-2xl bg-white border border-slate-100 p-6">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+              <Ticket className="h-5 w-5 text-blue-600" /> Active System Coupons
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              A list of active travel coupons issued when customer itineraries are set to Closed status.
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Search bar inside modal */}
+          <div className="my-4">
+            <Input
+              placeholder="Search by code, client name or destination..."
+              className="rounded-xl border-slate-200"
+              onChange={(e) => setCouponSearch(e.target.value)}
+              value={couponSearch}
+            />
+          </div>
+
+          <div className="overflow-y-auto max-h-[300px] border border-slate-100 rounded-xl">
+            {isLoadingCoupons ? (
+              <div className="flex h-32 items-center justify-center">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              </div>
+            ) : filteredCoupons?.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-32 text-muted-foreground text-sm space-y-1">
+                <span>🎫 No active coupons found</span>
+                <span className="text-[10px] text-slate-400">Coupons are generated automatically when a customer's status is set to "Closed"</span>
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b">
+                  <tr>
+                    <th className="px-4 py-2">Coupon Code</th>
+                    <th className="px-4 py-2">Client / Destination</th>
+                    <th className="px-4 py-2">Expiry Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y text-slate-700">
+                  {filteredCoupons?.map((coupon) => (
+                    <tr key={coupon.couponNo} className="hover:bg-slate-50/50">
+                      <td className="px-4 py-3 font-mono font-bold tracking-wider text-slate-900 flex items-center gap-2">
+                        <span>{coupon.couponNo}</span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-slate-400 hover:text-slate-700"
+                          onClick={() => {
+                            navigator.clipboard.writeText(coupon.couponNo);
+                            toast.success('Coupon copied to clipboard!');
+                          }}
+                        >
+                          <Copy className="h-3 w-3" />
+                        </Button>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-900">{coupon.customerName}</div>
+                        <div className="text-[10px] text-slate-400">{coupon.destination}</div>
+                      </td>
+                      <td className="px-4 py-3 font-medium">
+                        {coupon.couponExpiry ? new Date(coupon.couponExpiry).toLocaleDateString(undefined, {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric'
+                        }) : 'Never'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </PageShell>

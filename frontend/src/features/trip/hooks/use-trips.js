@@ -16,6 +16,16 @@ export function useTrips(params = {}) {
   });
 }
 
+export function useTripStats(params = {}) {
+  return useQuery({
+    queryKey: ['trip-stats', params],
+    queryFn: async () => {
+      const response = await tripApi.getStats(params);
+      return response.data.data.stats;
+    },
+  });
+}
+
 export function useTripDetail(id) {
   return useQuery({
     queryKey: [...TRIPS_QUERY_KEY, id],

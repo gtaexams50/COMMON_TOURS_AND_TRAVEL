@@ -8,7 +8,7 @@ import {
   packageQuerySchema,
 } from '../validators/package.validator.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
-import { requireAdmin } from '../middlewares/role.middleware.js';
+import { requireAdminOrEmployee } from '../middlewares/role.middleware.js';
 import { uploadSingle } from '../middlewares/upload.middleware.js';
 
 const router = Router();
@@ -18,14 +18,12 @@ router.get('/', validate(packageQuerySchema, 'query'), asyncHandler(packageContr
 router.get('/slug/:slug', asyncHandler(packageController.getBySlug));
 
 // Admin-only template modification routes
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminOrEmployee);
 
 router.post('/', validate(createPackageSchema), asyncHandler(packageController.create));
 router.get('/:id', asyncHandler(packageController.getById));
 router.patch('/:id', validate(updatePackageSchema), asyncHandler(packageController.update));
 router.post('/:id/duplicate', asyncHandler(packageController.duplicate));
-// archive and delete
-router.patch('/:id/archive', asyncHandler(packageController.archive));
 router.delete('/:id', asyncHandler(packageController.remove));
 
 // Image upload

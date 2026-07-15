@@ -10,10 +10,7 @@ async function run() {
   const trips = await mongoose.connection.db.collection('trips').find({}).toArray();
   console.log('Trips in database:', trips.length);
   for (const t of trips) {
-    if (JSON.stringify(t).toLowerCase().includes('pilgrimage') || JSON.stringify(t).toLowerCase().includes('activities')) {
-      console.log('Match found in Trip ID:', t._id);
-      console.log(JSON.stringify(t, null, 2));
-    }
+    console.log('Trip:', JSON.stringify(t, null, 2));
   }
   
   mongoose.connection.close();

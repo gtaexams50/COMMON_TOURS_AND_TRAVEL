@@ -76,4 +76,14 @@ export const tripController = {
       data: { trip },
     });
   },
+
+  async getStats(req, res) {
+    const from = req.query.from || undefined;
+    const to = req.query.to || undefined;
+    const stats = await tripService.getDashboardStats({ from, to });
+    return sendSuccess(res, {
+      message: 'Trip stats fetched successfully',
+      data: { stats },
+    });
+  },
 };

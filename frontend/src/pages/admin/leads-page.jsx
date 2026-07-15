@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Search, Calendar, Users, Compass, DollarSign, Clock, Sparkles, Filter, ShieldAlert } from 'lucide-react';
+import { Plus, Search, Calendar, Users, Compass, DollarSign, Clock, Sparkles, Filter, ShieldAlert, Trash2 } from 'lucide-react';
 import { PageShell } from '@/components/common/page-header';
-import { useLeads, useLeadStats, useCreateLead } from '@/features/lead/hooks/use-leads';
+import { useLeads, useCreateLead, useDeleteLead } from '@/features/lead/hooks/use-leads';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,21 +16,47 @@ export function LeadsPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const statusParam = searchParams.get('status') || '';
+  const paymentPendingParam = searchParams.get('paymentPending') || '';
 
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState(statusParam || 'All');
-  const [budget, setBudget] = useState('');
-  const [tripFilter, setTripFilter] = useState('all');
   const [createOpen, setCreateOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [leadToDelete, setLeadToDelete] = useState(null);
+
+  // Sync state if URL statusParam changes
+  useEffect(() => {
+    if (statusParam) {
+      setStatus(statusParam);
+    } else {
+      setStatus('All');
+    }
+  }, [statusParam]);
 
   const { data: leadsData, isLoading: leadsLoading } = useLeads({
     search: search || undefined,
     status: status !== 'All' ? status : undefined,
-    budget: budget || undefined,
-    tripFilter: tripFilter !== 'all' ? tripFilter : undefined,
+    paymentPending: paymentPendingParam === 'true' ? 'true' : undefined,
   });
 
-  const { data: stats, isLoading: statsLoading } = useLeadStats();
+  const deleteMutation = useDeleteLead();
+
+  const handleOpenDelete = (lead) => {
+    setLeadToDelete(lead);
+    setDeleteOpen(true);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!leadToDelete) return;
+    deleteMutation.mutate(leadToDelete._id || leadToDelete.id, {
+      onSuccess: () => {
+        setDeleteOpen(false);
+        setLeadToDelete(null);
+      },
+    });
+  };
+
+
 
   const leads = leadsData?.leads || [];
 
@@ -73,20 +99,17 @@ export function LeadsPage() {
 
   const getStatusColor = (lStatus) => {
     switch (lStatus) {
-      case 'New Lead':
+      case 'Pending':
         return 'bg-blue-50 text-blue-700 border-blue-100';
       case 'Contacted':
         return 'bg-indigo-50 text-indigo-700 border-indigo-100';
-      case 'Quotation Sent':
-        return 'bg-purple-50 text-purple-700 border-purple-100';
-      case 'Negotiating':
-        return 'bg-amber-50 text-amber-700 border-amber-100';
-      case 'Follow Up':
-        return 'bg-cyan-50 text-cyan-700 border-cyan-100';
+      case 'Confirmed':
       case 'Confirmed Customer':
         return 'bg-emerald-50 text-emerald-700 border-emerald-100';
-      case 'Cancelled':
-        return 'bg-rose-50 text-rose-700 border-rose-100';
+      case 'Ongoing':
+        return 'bg-purple-50 text-purple-700 border-purple-100';
+      case 'Closed':
+        return 'bg-teal-50 text-teal-700 border-teal-200';
       default:
         return 'bg-slate-50 text-slate-700 border-slate-100';
     }
@@ -98,39 +121,19 @@ export function LeadsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-            <Sparkles className="h-5 text-emerald-600 w-5" />
+            <Sparkles className="h-5 text-blue-600 w-5" />
             Enquiries & Customers
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Browse active trip enquiries, configure dynamic itineraries, and log confirmed bookings.
           </p>
         </div>
-        <Button onClick={handleOpenCreate} className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 rounded-full px-5">
+        <Button onClick={handleOpenCreate} className="gap-1.5 bg-blue-600 hover:bg-blue-700 rounded-full px-5">
           <Plus className="h-4 w-4" /> Add Enquiry
         </Button>
       </div>
 
-      {/* KPI stats widgets */}
-      <div className="grid gap-4 sm:grid-cols-3 mb-8">
-        <KPIWidget
-          label="Today's Enquiries"
-          val={stats?.todayLeads ?? 0}
-          loading={statsLoading}
-          desc="New inquiries created today"
-        />
-        <KPIWidget
-          label="Confirmed Bookings"
-          val={stats?.confirmedCustomers ?? 0}
-          loading={statsLoading}
-          desc="Status marked Confirmed"
-        />
-        <KPIWidget
-          label="Total Revenue"
-          val={`₹${(stats?.totalRevenue ?? 0).toLocaleString()}`}
-          loading={statsLoading}
-          desc="Confirmed packages total price"
-        />
-      </div>
+
 
       {/* Filter Options */}
       <div className="bg-slate-50 border rounded-2xl p-5 flex flex-wrap items-end gap-4 mb-8">
@@ -148,47 +151,20 @@ export function LeadsPage() {
         </div>
 
         <div className="space-y-1.5 min-w-[170px]">
-          <Label className="text-xs text-muted-foreground uppercase font-semibold">CRM Status</Label>
+          <Label className="text-xs text-muted-foreground uppercase font-semibold">Status</Label>
           <Select value={status} onValueChange={(val) => { setStatus(val); setSearchParams(val !== 'All' ? { status: val } : {}); }}>
             <SelectTrigger className="bg-white">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="All">All Statuses</SelectItem>
-              <SelectItem value="New Lead">New Enquiry</SelectItem>
+              <SelectItem value="Pending">Pending</SelectItem>
               <SelectItem value="Contacted">Contacted</SelectItem>
-              <SelectItem value="Quotation Sent">Quotation Sent</SelectItem>
-              <SelectItem value="Negotiating">Negotiating</SelectItem>
-              <SelectItem value="Follow Up">Follow Up</SelectItem>
-              <SelectItem value="Confirmed Customer">Confirmed Customer</SelectItem>
-              <SelectItem value="Cancelled">Cancelled</SelectItem>
+              <SelectItem value="Confirmed">Confirmed</SelectItem>
+              <SelectItem value="Ongoing">Ongoing</SelectItem>
+              <SelectItem value="Closed">Closed</SelectItem>
             </SelectContent>
           </Select>
-        </div>
-
-        <div className="space-y-1.5 min-w-[170px]">
-          <Label className="text-xs text-muted-foreground uppercase font-semibold">Trip Filter</Label>
-          <Select value={tripFilter} onValueChange={setTripFilter}>
-            <SelectTrigger className="bg-white">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Enquiries</SelectItem>
-              <SelectItem value="booked">Booked Trips</SelectItem>
-              <SelectItem value="live">Live Trips</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-1.5 min-w-[140px]">
-          <Label className="text-xs text-muted-foreground uppercase font-semibold">Max Budget</Label>
-          <Input
-            type="number"
-            placeholder="e.g. 50000"
-            className="bg-white"
-            value={budget}
-            onChange={(e) => setBudget(e.target.value)}
-          />
         </div>
 
         <Button
@@ -196,8 +172,6 @@ export function LeadsPage() {
           onClick={() => {
             setSearch('');
             setStatus('All');
-            setBudget('');
-            setTripFilter('all');
             setSearchParams({});
           }}
           className="gap-1 rounded-xl"
@@ -205,6 +179,7 @@ export function LeadsPage() {
           Reset Filters
         </Button>
       </div>
+
 
       {/* Grid of Leads (Airbnb-Inspired Cards) */}
       {leadsLoading ? (
@@ -233,11 +208,24 @@ export function LeadsPage() {
                 <div className="space-y-3">
                   <div className="flex items-start justify-between">
                     <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold transition-colors ${getStatusColor(lead.status)}`}>
-                      {lead.status === 'New Lead' ? 'New Enquiry' : lead.status}
+                      {lead.status}
                     </span>
-                    <span className="text-xs text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded">
-                      {lead.numberOfDays} Days
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-blue-600 font-semibold bg-blue-50 px-2 py-0.5 rounded">
+                        {lead.numberOfDays} Days
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-full shrink-0"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenDelete(lead);
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </div>
 
                   <div>
@@ -330,14 +318,18 @@ export function LeadsPage() {
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 grid-cols-3">
               <div className="space-y-1.5">
-                <Label htmlFor="leadBudget">Budget Estimate (Optional)</Label>
+                <Label htmlFor="leadBudget">Budget (Optional)</Label>
                 <Input id="leadBudget" type="number" placeholder="₹ Budget" {...register('budget')} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="leadReferral">Referral Code (Optional)</Label>
-                <Input id="leadReferral" placeholder="Referral Code (if any)" {...register('referralNo')} />
+                <Label htmlFor="leadReferral">Referral Code</Label>
+                <Input id="leadReferral" placeholder="Code" {...register('referralNo')} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="leadCoupon">Coupon Code</Label>
+                <Input id="leadCoupon" placeholder="VEDA-CONF-XXXX" {...register('appliedCoupon')} />
               </div>
             </div>
 
@@ -348,27 +340,38 @@ export function LeadsPage() {
 
             <DialogFooter className="pt-2">
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-              <Button type="submit" className="bg-emerald-600 hover:bg-emerald-700">Create Enquiry</Button>
+              <Button type="submit" className="bg-blue-600 hover:bg-blue-700">Create Enquiry</Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle className="text-slate-850">Delete Enquiry?</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground pt-1.5">
+              Are you sure you want to permanently delete the enquiry for{' '}
+              <strong>{leadToDelete?.name}</strong>? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4 gap-2">
+            <Button variant="outline" size="sm" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleConfirmDelete}
+              disabled={deleteMutation.isPending}
+            >
+              {deleteMutation.isPending ? 'Deleting...' : 'Delete'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </PageShell>
   );
 }
 
-function KPIWidget({ label, val, loading, desc }) {
-  return (
-    <Card className="border-slate-100 shadow-sm">
-      <CardContent className="p-5 space-y-1">
-        <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">{label}</p>
-        {loading ? (
-          <Skeleton className="h-7 w-20" />
-        ) : (
-          <p className="text-2xl font-bold tracking-tight text-slate-800">{val}</p>
-        )}
-        <p className="text-[10px] text-slate-400">{desc}</p>
-      </CardContent>
-    </Card>
-  );
-}
+

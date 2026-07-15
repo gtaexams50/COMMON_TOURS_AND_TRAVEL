@@ -85,7 +85,8 @@ export const tripNoteSchema = z.object({
 export const tripQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  status: z.enum(TRIP_STATUS_LIST).optional(),
+  status: z.string().optional(),
+  paymentPending: z.string().optional(),
   customerId: z.string().optional(),
   search: z.string().max(100).optional(),
   sort: z.string().max(50).optional(),

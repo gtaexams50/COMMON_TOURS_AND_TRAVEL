@@ -28,7 +28,7 @@ export function LoginPage() {
         className="relative z-10 w-full max-w-md space-y-8"
       >
         <div className="text-center">
-          <p className="text-sm font-medium uppercase tracking-[0.2em] text-muted-foreground">Travel CRM</p>
+          <p className="text-sm font-medium uppercase tracking-[0.2em] text-muted-foreground">Travel Portal</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">{env.appName}</h1>
         </div>
         <LoginForm />

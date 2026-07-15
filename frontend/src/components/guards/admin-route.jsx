@@ -12,7 +12,7 @@ export function AdminRoute({ children }) {
     return <Navigate to="/login" replace />;
   }
 
-  if (user?.role !== ROLES.ADMIN) {
+  if (user?.role !== ROLES.ADMIN && user?.role !== ROLES.EMPLOYEE) {
     return <Navigate to="/unauthorized" replace />;
   }
 

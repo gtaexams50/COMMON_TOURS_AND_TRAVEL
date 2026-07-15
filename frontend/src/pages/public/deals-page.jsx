@@ -34,9 +34,7 @@ export function PublicDealsPage() {
     },
   });
 
-  const { data, isLoading } = usePackages({
-    status: 'PUBLISHED',
-  });
+  const { data, isLoading } = usePackages({});
 
   const rawPackages = data?.packages || [];
 

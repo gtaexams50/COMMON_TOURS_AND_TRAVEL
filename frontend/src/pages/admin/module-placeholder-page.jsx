@@ -11,7 +11,7 @@ export function AdminModulePlaceholderPage() {
     <PageShell>
       <PageHeader
         title={navItem?.label || 'Module'}
-        description="This module is part of the travel CRM foundation and will be implemented in upcoming phases."
+        description="This module is part of the travel platform foundation and will be implemented in upcoming phases."
       />
       <EmptyState
         title={`${navItem?.label || 'Module'} coming soon`}

@@ -37,6 +37,10 @@ export const userRepository = {
     return User.find({ role: 'ADMIN' }).sort({ createdAt: -1 });
   },
 
+  findEmployeesByOwner(ownerId) {
+    return User.find({ role: 'EMPLOYEE', createdBy: ownerId }).sort({ createdAt: -1 });
+  },
+
   countByRole(role) {
     return User.countDocuments({ role });
   },

@@ -24,7 +24,7 @@ export function DeveloperDashboardPage() {
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground">
-                Configure {item.toLowerCase()} from the sidebar. Developer portal is isolated from Admin CRM routes.
+                Configure {item.toLowerCase()} from the sidebar. Developer portal is isolated from Admin routes.
               </p>
             </CardContent>
           </Card>

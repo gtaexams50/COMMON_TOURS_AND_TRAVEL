@@ -19,6 +19,8 @@ export const createLeadSchema = z.object({
   notes: z.string().max(2000).optional().or(z.literal('')),
   assignedTo: z.string().min(24).optional().or(z.literal('')),
   status: z.enum(LEAD_STATUS_LIST).optional(),
+  referralNo: z.string().optional().or(z.literal('')),
+  appliedCoupon: z.string().optional().or(z.literal('')),
 });
 
 export const updateLeadSchema = createLeadSchema.partial();
@@ -72,27 +74,29 @@ export const addItineraryItemSchema = z.object({
     paidAmount: z.coerce.number().min(0).optional(),
     remainingAmount: z.coerce.number().min(0).optional(),
     advanceAmount: z.coerce.number().min(0).optional(),
+    paidBy: z.enum(['Company', 'Client']).optional(),
+    payments: z.array(z.any()).optional(),
+    billingLogs: z.array(z.any()).optional(),
   }).optional(),
 });
 
 export const addExpenseSchema = z.object({
   label: z.string().min(1, 'Expense label is required'),
-  category: z.enum([
-    'Hotel',
-    'Cab',
-    'Activities',
-    'Meals',
-    'Fuel',
-    'Toll',
-    'Parking',
-    'Permits',
-    'Driver Allowance',
-    'Taxes',
-    'Miscellaneous',
-  ]),
+  category: z.string().optional(),
   vendorName: z.string().optional().or(z.literal('')),
   vendorId: z.string().min(24).optional().or(z.literal('')),
   costPrice: z.coerce.number().min(0).default(0),
+  notes: z.string().optional().or(z.literal('')),
+});
+
+export const addTransactionSchema = z.object({
+  type: z.enum(['CLIENT_PAYMENT', 'CLIENT_DIRECT_VENDOR', 'COMPANY_VENDOR']),
+  amount: z.coerce.number().min(0, 'Amount must be at least 0'),
+  paymentDate: z.string().optional().or(z.literal('')),
+  paymentMode: z.string().optional().or(z.literal('')),
+  transactionReference: z.string().optional().or(z.literal('')),
+  componentId: z.string().optional().or(z.literal('')),
+  componentTitle: z.string().optional().or(z.literal('')),
   notes: z.string().optional().or(z.literal('')),
 });
 
@@ -107,10 +111,9 @@ export const updatePaymentDetailsSchema = z.object({
 export const leadQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  status: z.enum(LEAD_STATUS_LIST).optional(),
+  status: z.string().optional(),
+  paymentPending: z.string().optional(),
   assignedTo: z.string().optional(),
-  budget: z.coerce.number().optional(),
-  tripFilter: z.enum(['booked', 'live']).optional(),
   search: z.string().max(100).optional(),
   sort: z.string().max(50).optional(),
   fromDate: z.string().optional(),

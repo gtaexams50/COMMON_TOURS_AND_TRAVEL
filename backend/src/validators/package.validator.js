@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PACKAGE_CATEGORIES, PACKAGE_STATUS_LIST } from '../models/package.model.js';
+import { PACKAGE_CATEGORIES } from '../models/package.model.js';
 
 export const createPackageSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(150),
@@ -60,7 +60,6 @@ export const createPackageSchema = z.object({
       notes: z.string().optional().or(z.literal('')),
     })
     .optional(),
-  status: z.enum(PACKAGE_STATUS_LIST).optional(),
   isTopPackage: z.union([z.boolean(), z.string().transform(v => v === 'true')]).optional(),
   dealDiscount: z.string().max(100).optional().or(z.literal('')),
   price: z.coerce.number().optional().default(0),
@@ -81,7 +80,6 @@ export const updatePackageSchema = createPackageSchema.partial();
 export const packageQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  status: z.enum(PACKAGE_STATUS_LIST).optional(),
   category: z.string().optional(),
   search: z.string().max(100).optional(),
   sort: z.string().max(50).optional(),

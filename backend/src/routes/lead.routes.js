@@ -9,11 +9,12 @@ import {
   addItineraryDaySchema,
   addItineraryItemSchema,
   addExpenseSchema,
+  addTransactionSchema,
   updatePaymentDetailsSchema,
   leadQuerySchema,
 } from '../validators/lead.validator.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
-import { requireAdmin } from '../middlewares/role.middleware.js';
+import { requireAdminOrEmployee } from '../middlewares/role.middleware.js';
 
 const router = Router();
 
@@ -21,10 +22,12 @@ const router = Router();
 router.post('/', validate(createLeadSchema), asyncHandler(leadController.create));
 
 // Protected routes (require admin authentication)
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminOrEmployee);
 
 router.get('/', validate(leadQuerySchema, 'query'), asyncHandler(leadController.getAll));
 router.get('/stats', asyncHandler(leadController.getStats));
+router.get('/coupons', asyncHandler(leadController.getAllCoupons));
+router.get('/finance-reports', asyncHandler(leadController.getFinanceReports));
 router.get('/:id', asyncHandler(leadController.getById));
 router.patch('/:id', validate(updateLeadSchema), asyncHandler(leadController.update));
 router.delete('/:id', asyncHandler(leadController.remove));
@@ -45,6 +48,11 @@ router.delete('/:id/days/:dayId/items/:itemId', asyncHandler(leadController.dele
 router.post('/:id/expenses', validate(addExpenseSchema), asyncHandler(leadController.addExpenseEntry));
 router.patch('/:id/expenses/:expenseId', validate(addExpenseSchema), asyncHandler(leadController.updateExpenseEntry));
 router.delete('/:id/expenses/:expenseId', asyncHandler(leadController.deleteExpenseEntry));
+
+// Transactions ledger
+router.post('/:id/transactions', validate(addTransactionSchema), asyncHandler(leadController.addTransactionEntry));
+router.patch('/:id/transactions/:transactionId', validate(addTransactionSchema), asyncHandler(leadController.updateTransactionEntry));
+router.delete('/:id/transactions/:transactionId', asyncHandler(leadController.deleteTransactionEntry));
 
 // Payment ledger details
 router.patch('/:id/payment', validate(updatePaymentDetailsSchema), asyncHandler(leadController.updatePayment));

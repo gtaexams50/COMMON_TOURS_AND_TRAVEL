@@ -71,14 +71,6 @@ export const packageController = {
     });
   },
 
-  async archive(req, res) {
-    const pkg = await packageService.archivePackage(req.params.id, req.user.id);
-    return sendSuccess(res, {
-      message: 'Package template archived successfully',
-      data: { package: pkg },
-    });
-  },
-
   async remove(req, res) {
     await packageService.deletePackage(req.params.id);
     return sendSuccess(res, {

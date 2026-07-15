@@ -8,11 +8,11 @@ import {
   vendorQuerySchema,
 } from '../validators/vendor.validator.js';
 import { authenticate } from '../middlewares/auth.middleware.js';
-import { requireAdmin } from '../middlewares/role.middleware.js';
+import { requireAdminOrEmployee } from '../middlewares/role.middleware.js';
 
 const router = Router();
 
-router.use(authenticate, requireAdmin);
+router.use(authenticate, requireAdminOrEmployee);
 
 router.get('/', validate(vendorQuerySchema, 'query'), asyncHandler(vendorController.getAll));
 router.post('/', validate(createVendorSchema), asyncHandler(vendorController.create));

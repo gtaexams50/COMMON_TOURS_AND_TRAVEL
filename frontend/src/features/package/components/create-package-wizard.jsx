@@ -90,7 +90,6 @@ export function CreatePackageWizard({ initialData, onSave, isSaving }) {
         terms: 'Rates subject to change based on seasonality.',
         notes: '',
       },
-      status: 'DRAFT',
       isTopPackage: false,
       dealDiscount: '',
     },
@@ -272,20 +271,6 @@ export function CreatePackageWizard({ initialData, onSave, isSaving }) {
           </nav>
         </div>
 
-        <div className="pt-4 border-t border-slate-200/60 hidden md:block">
-          <div className="space-y-1 px-2">
-            <Label className="text-[9px] uppercase font-bold text-slate-400">Package Status</Label>
-            <div className="flex items-center gap-2 mt-1">
-              <Badge
-                variant={watch('status') === 'PUBLISHED' ? 'success' : 'outline'}
-                className="cursor-pointer text-[10px] rounded-full"
-                onClick={() => setValue('status', watch('status') === 'PUBLISHED' ? 'DRAFT' : 'PUBLISHED')}
-              >
-                {watch('status')}
-              </Badge>
-            </div>
-          </div>
-        </div>
       </aside>
 
       {/* 2. Right Content pane */}

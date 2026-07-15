@@ -13,7 +13,7 @@ export function AdminList() {
     <Card>
       <CardHeader>
         <CardTitle>Admin Accounts</CardTitle>
-        <CardDescription>Manage who can access the travel CRM.</CardDescription>
+        <CardDescription>Manage who can access the travel platform.</CardDescription>
       </CardHeader>
       <CardContent>
         {isLoading ? (

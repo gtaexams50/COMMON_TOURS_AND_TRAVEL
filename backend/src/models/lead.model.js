@@ -1,13 +1,11 @@
 import mongoose from 'mongoose';
 
 export const LEAD_STATUSES = {
-  NEW_LEAD: 'New Lead',
+  PENDING: 'Pending',
   CONTACTED: 'Contacted',
-  QUOTATION_SENT: 'Quotation Sent',
-  NEGOTIATING: 'Negotiating',
-  FOLLOW_UP: 'Follow Up',
-  CONFIRMED_CUSTOMER: 'Confirmed Customer',
-  CANCELLED: 'Cancelled',
+  CONFIRMED: 'Confirmed',
+  ONGOING: 'Ongoing',
+  CLOSED: 'Closed',
 };
 
 export const LEAD_STATUS_LIST = Object.values(LEAD_STATUSES);
@@ -35,6 +33,9 @@ const itineraryItemSchema = new mongoose.Schema({
     hotelName: { type: String },
     vendorName: { type: String },
     vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor' },
+    providerName: { type: String },
+    providerPhone: { type: String },
+    providerAddress: { type: String },
     actualCost: { type: Number, default: 0 },
     bookingStatus: { type: String, enum: ['Pending', 'Booked', 'Confirmed', 'Cancelled'], default: 'Pending' },
     confirmationNumber: { type: String },
@@ -59,6 +60,22 @@ const itineraryItemSchema = new mongoose.Schema({
     paidAmount: { type: Number, default: 0 },
     remainingAmount: { type: Number, default: 0 },
     advanceAmount: { type: Number, default: 0 },
+    paidBy: { type: String, enum: ['Company', 'Client'], default: 'Company' },
+    payments: [
+      {
+        amount: { type: Number, required: true },
+        paidBy: { type: String, enum: ['Company', 'Client'], default: 'Company' },
+        createdAt: { type: Date, default: Date.now }
+      }
+    ],
+    billingLogs: [
+      {
+        action: { type: String, required: true },
+        description: { type: String, required: true },
+        amount: { type: Number },
+        createdAt: { type: Date, default: Date.now }
+      }
+    ],
   },
 });
 
@@ -73,25 +90,28 @@ const expenseEntrySchema = new mongoose.Schema({
   label: { type: String, required: true },
   category: {
     type: String,
-    enum: [
-      'Hotel',
-      'Cab',
-      'Activities',
-      'Meals',
-      'Fuel',
-      'Toll',
-      'Parking',
-      'Permits',
-      'Driver Allowance',
-      'Taxes',
-      'Miscellaneous',
-    ],
-    required: true,
   },
   vendorName: { type: String },
   vendorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor' },
   costPrice: { type: Number, default: 0 },
   notes: { type: String },
+}, { timestamps: true });
+
+const transactionSchema = new mongoose.Schema({
+  type: {
+    type: String,
+    enum: ['CLIENT_PAYMENT', 'CLIENT_DIRECT_VENDOR', 'COMPANY_VENDOR'],
+    required: true,
+  },
+  amount: { type: Number, required: true, min: 0 },
+  paymentDate: { type: Date, default: Date.now },
+  paymentMode: { type: String, trim: true },
+  transactionReference: { type: String, trim: true },
+  componentId: { type: String },
+  componentTitle: { type: String },
+  paymentId: { type: String },
+  notes: { type: String, trim: true },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 
 const timelineEntrySchema = new mongoose.Schema({
@@ -156,13 +176,15 @@ const leadSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: LEAD_STATUS_LIST,
-      default: LEAD_STATUSES.NEW_LEAD,
+      default: LEAD_STATUSES.PENDING,
       index: true,
     },
     // Dynamic itinerary days
     itinerary: [dayItinerarySchema],
     // Costing & Expense tracking
     expenses: [expenseEntrySchema],
+    // Payments & Expense transactions ledger
+    transactions: [transactionSchema],
     // Pricing details & manual payments ledger
     packagePrice: {
       type: Number,
@@ -200,6 +222,17 @@ const leadSchema = new mongoose.Schema(
       sparse: true,
       unique: true,
     },
+    couponExpiry: {
+      type: Date,
+    },
+    appliedCoupon: {
+      type: String,
+      trim: true,
+    },
+    couponGenerated: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,
@@ -207,7 +240,7 @@ const leadSchema = new mongoose.Schema(
 );
 
 leadSchema.pre('save', async function (next) {
-  if (this.status === 'Confirmed Customer' && !this.couponNo) {
+  if (this.status === 'Closed' && !this.couponGenerated) {
     let coupon;
     let exists = true;
     while (exists) {
@@ -219,6 +252,12 @@ leadSchema.pre('save', async function (next) {
       }
     }
     this.couponNo = coupon;
+    this.couponGenerated = true;
+    
+    // Coupon Expiry: 1 year from today
+    const expiry = new Date();
+    expiry.setFullYear(expiry.getFullYear() + 1);
+    this.couponExpiry = expiry;
   }
   next();
 });

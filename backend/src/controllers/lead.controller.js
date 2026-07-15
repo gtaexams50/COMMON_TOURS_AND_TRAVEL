@@ -13,10 +13,29 @@ export const leadController = {
   },
 
   async getStats(req, res) {
-    const stats = await leadService.getDashboardStats();
+    const from = req.query.from || undefined;
+    const to = req.query.to || undefined;
+    const stats = await leadService.getDashboardStats({ from, to });
     return sendSuccess(res, {
       message: 'Dashboard stats fetched successfully',
       data: stats,
+    });
+  },
+
+  async getFinanceReports(req, res) {
+    const { fromDate, toDate } = req.query;
+    const reports = await leadService.getFinanceReports({ fromDate, toDate });
+    return sendSuccess(res, {
+      message: 'Finance reports fetched successfully',
+      data: reports,
+    });
+  },
+
+  async getAllCoupons(req, res) {
+    const coupons = await leadService.getAllActiveCoupons();
+    return sendSuccess(res, {
+      message: 'Coupons fetched successfully',
+      data: coupons,
     });
   },
 
@@ -156,6 +175,33 @@ export const leadController = {
     const lead = await leadService.deleteExpense(req.params.id, req.params.expenseId, req.user.id);
     return sendSuccess(res, {
       message: 'Expense removed from costing ledger',
+      data: { lead },
+    });
+  },
+
+  /**
+   * Transactions
+   */
+  async addTransactionEntry(req, res) {
+    const lead = await leadService.addTransaction(req.params.id, req.validatedBody, req.user.id);
+    return sendSuccess(res, {
+      message: 'Transaction added successfully',
+      data: { lead },
+    });
+  },
+
+  async updateTransactionEntry(req, res) {
+    const lead = await leadService.updateTransaction(req.params.id, req.params.transactionId, req.validatedBody, req.user.id);
+    return sendSuccess(res, {
+      message: 'Transaction updated successfully',
+      data: { lead },
+    });
+  },
+
+  async deleteTransactionEntry(req, res) {
+    const lead = await leadService.deleteTransaction(req.params.id, req.params.transactionId, req.user.id);
+    return sendSuccess(res, {
+      message: 'Transaction removed successfully',
       data: { lead },
     });
   },

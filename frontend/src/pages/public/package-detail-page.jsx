@@ -40,7 +40,7 @@ export function PublicPackageDetailPage() {
   });
 
   // Load other packages for "More Trips Departure"
-  const { data: packagesData } = usePackages({ status: 'PUBLISHED', limit: 5 });
+  const { data: packagesData } = usePackages({ limit: 5 });
   const otherPackages = (packagesData?.packages || []).filter(p => p.slug !== slug).slice(0, 4);
 
   // States

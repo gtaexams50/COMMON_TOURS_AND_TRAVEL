@@ -11,8 +11,8 @@ export function AdminLayout() {
   const location = useLocation();
 
   return (
-    <div className="flex min-h-screen bg-background">
-      <aside className="hidden w-60 shrink-0 lg:block">
+    <div className="flex h-screen w-screen overflow-hidden bg-background">
+      <aside className="hidden w-60 shrink-0 lg:block h-full">
         <AdminSidebar />
       </aside>
 
@@ -22,11 +22,12 @@ export function AdminLayout() {
         </SheetContent>
       </Sheet>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden">
         <AdminHeader onMenuClick={() => setMobileOpen(true)} />
-        <main className="flex-1 overflow-auto">
+        <main className="flex-1 overflow-y-auto">
           <motion.div
             key={location.pathname}
+            className="min-h-full"
             variants={pageVariants}
             initial="initial"
             animate="animate"

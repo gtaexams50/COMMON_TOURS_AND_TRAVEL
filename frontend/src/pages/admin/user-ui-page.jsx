@@ -8,8 +8,9 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Loader2, Save, Plus, X, Trash2, ShieldCheck, MapPin, Users, Car, Image as ImageIcon, Navigation } from 'lucide-react';
+import { Loader2, Save, Plus, X, Trash2, ShieldCheck, MapPin, Users, Car, Image as ImageIcon, Navigation, Compass } from 'lucide-react';
 import { toast } from 'sonner';
+import { usePackages } from '@/features/package/hooks/use-packages';
 
 export function AdminUserUiPage() {
   const queryClient = useQueryClient();
@@ -43,11 +44,21 @@ export function AdminUserUiPage() {
   const [formData, setFormData] = useState(null);
   const [newPlace, setNewPlace] = useState({ 0: '', 1: '', 2: '', 3: '' }); // Indexed by region index
   const [newGalleryImage, setNewGalleryImage] = useState('');
+  const [isUploading, setIsUploading] = useState({});
+  const [newTourName, setNewTourName] = useState('');
+
+  // Fetch package list to populate dropdown
+  const { data: packagesData } = usePackages({ limit: 100 });
+  const allPackages = packagesData?.packages || [];
 
   // Synchronize dynamic state on fetch complete
   React.useEffect(() => {
     if (settingsData) {
-      setFormData(JSON.parse(JSON.stringify(settingsData))); // Deep clone
+      const cloned = JSON.parse(JSON.stringify(settingsData));
+      if (!cloned.topTours) {
+        cloned.topTours = [];
+      }
+      setFormData(cloned);
     }
   }, [settingsData]);
 
@@ -62,7 +73,11 @@ export function AdminUserUiPage() {
   }
 
   const handleSave = () => {
-    updateSettingsMutation.mutate(formData);
+    const dataToSave = {
+      ...formData,
+      topTours: formData.topTours || []
+    };
+    updateSettingsMutation.mutate(dataToSave);
   };
 
   const handleFieldChange = (field, value) => {
@@ -70,6 +85,13 @@ export function AdminUserUiPage() {
       ...prev,
       [field]: value
     }));
+  };
+
+  const adjustHeight = (el) => {
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = (el.scrollHeight + 2) + 'px';
+    }
   };
 
   // Team members handlers
@@ -165,6 +187,90 @@ export function AdminUserUiPage() {
     setFormData((prev) => ({ ...prev, galleryImages: updatedGallery }));
   };
 
+  // Top Tours handlers
+  const addTourName = () => {
+    const val = newTourName.trim();
+    if (!val) return;
+    const current = formData.topTours || [];
+    if (current.length >= 10) {
+      toast.error('You can add only and atmax 10 places in this list.');
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      topTours: [...current, val]
+    }));
+    setNewTourName('');
+  };
+
+  const removeTour = (index) => {
+    const current = formData.topTours || [];
+    const updated = current.filter((_, idx) => idx !== index);
+    setFormData((prev) => ({
+      ...prev,
+      topTours: updated
+    }));
+  };
+
+  const moveTour = (index, direction) => {
+    const current = [...(formData.topTours || [])];
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= current.length) return;
+    const temp = current[index];
+    current[index] = current[targetIndex];
+    current[targetIndex] = temp;
+    setFormData((prev) => ({
+      ...prev,
+      topTours: current
+    }));
+  };
+
+  // Fleet image upload handlers
+  const handleFleetImageUpload = async (fIdx, file) => {
+    if (!file) return;
+    setIsUploading((prev) => ({ ...prev, [fIdx]: true }));
+    const loadingToast = toast.loading('Uploading vehicle image to Cloudinary...');
+
+    const formDataObj = new FormData();
+    formDataObj.append('image', file);
+
+    try {
+      const response = await api.post('/ui-settings/upload', formDataObj, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+
+      const uploadedUrl = response.data.data.url;
+
+      // Update state
+      const updatedFleet = [...formData.transportFleet];
+      updatedFleet[fIdx].images = [...(updatedFleet[fIdx].images || []), uploadedUrl];
+      setFormData((prev) => ({ ...prev, transportFleet: updatedFleet }));
+
+      toast.success('Vehicle image uploaded successfully!', { id: loadingToast });
+    } catch (error) {
+      toast.error(`Upload failed: ${error.response?.data?.message || error.message}`, { id: loadingToast });
+    } finally {
+      setIsUploading((prev) => ({ ...prev, [fIdx]: false }));
+    }
+  };
+
+  const handleFleetImageDelete = async (fIdx, imgUrl) => {
+    const deletingToast = toast.loading('Removing vehicle image...');
+    try {
+      await api.post('/ui-settings/delete-image', { url: imgUrl });
+
+      const updatedFleet = [...formData.transportFleet];
+      updatedFleet[fIdx].images = updatedFleet[fIdx].images.filter((img) => img !== imgUrl);
+      setFormData((prev) => ({ ...prev, transportFleet: updatedFleet }));
+
+      toast.success('Vehicle image removed successfully!', { id: deletingToast });
+    } catch (error) {
+      toast.error(`Removal failed: ${error.response?.data?.message || error.message}`, { id: deletingToast });
+    }
+  };
+
   return (
     <PageShell>
       <div className="flex flex-col gap-6">
@@ -190,21 +296,24 @@ export function AdminUserUiPage() {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid grid-cols-2 md:grid-cols-5 gap-2 h-auto bg-slate-100 p-2 rounded-2xl border mb-6">
+          <TabsList className="grid grid-cols-2 md:grid-cols-6 gap-2 h-auto bg-slate-100 p-2 rounded-2xl border mb-6">
             <TabsTrigger value="contacts" className="rounded-xl flex gap-1.5 py-2.5 font-semibold text-sm">
-              <MapPin size={16} /> Contacts & Offices
+              <MapPin size={16} /> Contacts
             </TabsTrigger>
             <TabsTrigger value="regions" className="rounded-xl flex gap-1.5 py-2.5 font-semibold text-sm">
-              <Navigation size={16} /> Regions & Places
+              <Navigation size={16} /> Regions
+            </TabsTrigger>
+            <TabsTrigger value="toptours" className="rounded-xl flex gap-1.5 py-2.5 font-semibold text-sm">
+              <Compass size={16} /> Top Tours
             </TabsTrigger>
             <TabsTrigger value="team" className="rounded-xl flex gap-1.5 py-2.5 font-semibold text-sm">
-              <Users size={16} /> Meet Our Team
+              <Users size={16} /> Meet Team
             </TabsTrigger>
             <TabsTrigger value="fleet" className="rounded-xl flex gap-1.5 py-2.5 font-semibold text-sm">
-              <Car size={16} /> Transport Fleet
+              <Car size={16} /> Fleet
             </TabsTrigger>
             <TabsTrigger value="gallery" className="rounded-xl flex gap-1.5 py-2.5 font-semibold text-sm">
-              <ImageIcon size={16} /> Gallery images
+              <ImageIcon size={16} /> Gallery
             </TabsTrigger>
           </TabsList>
 
@@ -240,33 +349,42 @@ export function AdminUserUiPage() {
                 <div className="space-y-2">
                   <Label htmlFor="headOffice" className="font-bold">Varanasi Head Office Address</Label>
                   <Textarea
+                    ref={adjustHeight}
                     id="headOffice"
-                    rows={3}
                     value={formData.headOffice}
-                    onChange={(e) => handleFieldChange('headOffice', e.target.value)}
-                    className="rounded-xl border-slate-300 focus:border-[#166534] focus:ring-1 focus:ring-[#166534]"
+                    onChange={(e) => {
+                      handleFieldChange('headOffice', e.target.value);
+                      adjustHeight(e.target);
+                    }}
+                    className="rounded-xl border-slate-300 focus:border-[#166534] focus:ring-1 focus:ring-[#166534] overflow-hidden resize-none"
                   />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="branchOffice" className="font-bold">Varanasi Branch Office Address</Label>
                   <Textarea
+                    ref={adjustHeight}
                     id="branchOffice"
-                    rows={3}
                     value={formData.branchOffice}
-                    onChange={(e) => handleFieldChange('branchOffice', e.target.value)}
-                    className="rounded-xl border-slate-300 focus:border-[#166534] focus:ring-1 focus:ring-[#166534]"
+                    onChange={(e) => {
+                      handleFieldChange('branchOffice', e.target.value);
+                      adjustHeight(e.target);
+                    }}
+                    className="rounded-xl border-slate-300 focus:border-[#166534] focus:ring-1 focus:ring-[#166534] overflow-hidden resize-none"
                   />
                 </div>
 
                 <div className="space-y-2">
                   <Label htmlFor="gujaratOffice" className="font-bold">Gujarat Office Address</Label>
                   <Textarea
+                    ref={adjustHeight}
                     id="gujaratOffice"
-                    rows={3}
                     value={formData.gujaratOffice}
-                    onChange={(e) => handleFieldChange('gujaratOffice', e.target.value)}
-                    className="rounded-xl border-slate-300 focus:border-[#166534] focus:ring-1 focus:ring-[#166534]"
+                    onChange={(e) => {
+                      handleFieldChange('gujaratOffice', e.target.value);
+                      adjustHeight(e.target);
+                    }}
+                    className="rounded-xl border-slate-300 focus:border-[#166534] focus:ring-1 focus:ring-[#166534] overflow-hidden resize-none"
                   />
                 </div>
 
@@ -519,6 +637,58 @@ export function AdminUserUiPage() {
                         <Plus size={14} /> Add Highlight Bullet
                       </Button>
                     </div>
+
+                    {/* Fleet Vehicle Images section */}
+                    <div className="space-y-3 pt-4 border-t">
+                      <Label className="font-bold block">Vehicle Images ({fleet.images?.length || 0})</Label>
+                      
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                        {fleet.images?.map((imgUrl, imgIdx) => (
+                          <div key={imgIdx} className="relative group border rounded-xl overflow-hidden bg-slate-100 aspect-video shadow-xs">
+                            <img
+                              src={imgUrl}
+                              alt={`${fleet.title} ${imgIdx}`}
+                              className="object-cover w-full h-full"
+                              onError={(e) => { e.target.src = '/deals/egypt.png'; }}
+                            />
+                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                              <button
+                                type="button"
+                                onClick={() => handleFleetImageDelete(fIdx, imgUrl)}
+                                className="bg-red-600 hover:bg-red-700 text-white rounded-lg p-1.5 font-bold"
+                                title="Delete image"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                        
+                        {/* Image upload zone */}
+                        <div className="border border-dashed border-slate-300 hover:border-[#166534] rounded-xl flex flex-col justify-center items-center p-4 bg-white hover:bg-slate-50/50 transition-colors aspect-video relative">
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) {
+                                handleFleetImageUpload(fIdx, file);
+                              }
+                            }}
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                            disabled={isUploading[fIdx]}
+                          />
+                          {isUploading[fIdx] ? (
+                            <Loader2 className="h-6 w-6 animate-spin text-[#166534]" />
+                          ) : (
+                            <>
+                              <ImageIcon className="h-5 w-5 text-slate-400" />
+                              <span className="text-[10px] text-slate-500 font-semibold mt-1">Upload Image</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -579,6 +749,108 @@ export function AdminUserUiPage() {
                       </span>
                     </div>
                   ))}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* TAB 6: TOP TOURS */}
+          <TabsContent value="toptours">
+            <Card className="border shadow-md rounded-2xl">
+              <CardHeader>
+                <CardTitle className="text-lg font-bold text-[#166534]">Top Tours Config</CardTitle>
+                <CardDescription>Configure package names appearing under the "Top 10 Tours" navigation menu.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="flex flex-col sm:flex-row gap-3 items-end bg-slate-50 p-4 rounded-xl border">
+                  <div className="flex-1 space-y-1.5">
+                    <Label className="text-xs font-bold text-slate-700">Choose from Existing Packages</Label>
+                    <select
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#166534] focus:outline-none"
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          setNewTourName(e.target.value);
+                          e.target.value = '';
+                        }
+                      }}
+                    >
+                      <option value="">-- Select a package --</option>
+                      {allPackages.map((pkg) => (
+                        <option key={pkg._id} value={pkg.name}>
+                          {pkg.name} ({pkg.category})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  
+                  <div className="flex-1 space-y-1.5">
+                    <Label className="text-xs font-bold text-slate-700">Or Type Custom Name</Label>
+                    <Input
+                      value={newTourName}
+                      onChange={(e) => setNewTourName(e.target.value)}
+                      placeholder="e.g. Golden Triangle Tour"
+                      className="rounded-xl border-slate-300"
+                    />
+                  </div>
+
+                  <Button
+                    type="button"
+                    onClick={addTourName}
+                    className="bg-[#166534] hover:bg-[#14532d] text-white rounded-xl font-bold flex gap-1 px-4 h-10 shrink-0"
+                  >
+                    <Plus size={16} /> Add Tour
+                  </Button>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="font-bold text-slate-700">Dropdown List ({ (formData.topTours || []).length })</Label>
+                  { (formData.topTours || []).length === 0 ? (
+                    <p className="text-sm text-muted-foreground italic">No tours configured. Add some above.</p>
+                  ) : (
+                    <div className="border rounded-2xl divide-y divide-slate-100 bg-white overflow-hidden shadow-xs">
+                      { (formData.topTours || []).map((tourName, idx) => (
+                        <div key={idx} className="flex items-center justify-between p-3.5 hover:bg-slate-50/50 transition-colors">
+                          <span className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-50 text-[10px] font-bold text-emerald-600">
+                              {idx + 1}
+                            </span>
+                            {tourName}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => moveTour(idx, -1)}
+                              disabled={idx === 0}
+                              className="h-8 w-8 text-slate-500 hover:text-slate-700 font-bold"
+                            >
+                              ↑
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => moveTour(idx, 1)}
+                              disabled={idx === (formData.topTours || []).length - 1}
+                              className="h-8 w-8 text-slate-500 hover:text-slate-700 font-bold"
+                            >
+                              ↓
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => removeTour(idx)}
+                              className="h-8 w-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                            >
+                              <Trash2 size={16} />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>

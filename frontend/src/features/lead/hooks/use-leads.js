@@ -17,11 +17,36 @@ export function useLeads(params = {}) {
   });
 }
 
-export function useLeadStats() {
+export function useLeadStats(params = {}) {
   return useQuery({
-    queryKey: LEAD_STATS_KEY,
+    queryKey: [...LEAD_STATS_KEY, params],
     queryFn: async () => {
-      const response = await leadApi.getStats();
+      const response = await leadApi.getStats(params);
+      return response.data.data;
+    },
+  });
+}
+
+export const FINANCE_REPORTS_KEY = ['leads', 'finance-reports'];
+
+export function useFinanceReports(params = {}) {
+  return useQuery({
+    queryKey: [...FINANCE_REPORTS_KEY, params],
+    queryFn: async () => {
+      const response = await leadApi.getFinanceReports(params);
+      return response.data.data;
+    },
+    keepPreviousData: true,
+  });
+}
+
+export const COUPONS_QUERY_KEY = ['leads', 'coupons'];
+
+export function useCoupons() {
+  return useQuery({
+    queryKey: COUPONS_QUERY_KEY,
+    queryFn: async () => {
+      const response = await leadApi.getCoupons();
       return response.data.data;
     },
   });
@@ -244,6 +269,51 @@ export function useUpdatePayment() {
       queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: LEAD_STATS_KEY });
       toast.success('Payment ledger updated');
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+}
+
+/**
+ * Transaction ledger mutations
+ */
+export function useAddTransaction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }) => leadApi.addTransaction(id, data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: [...LEADS_QUERY_KEY, variables.id] });
+      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: LEAD_STATS_KEY });
+      toast.success('Transaction logged successfully');
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+}
+
+export function useUpdateTransaction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, transactionId, data }) => leadApi.updateTransaction(id, transactionId, data),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: [...LEADS_QUERY_KEY, variables.id] });
+      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: LEAD_STATS_KEY });
+      toast.success('Transaction updated successfully');
+    },
+    onError: (error) => toast.error(getErrorMessage(error)),
+  });
+}
+
+export function useDeleteTransaction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, transactionId }) => leadApi.deleteTransaction(id, transactionId),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: [...LEADS_QUERY_KEY, variables.id] });
+      queryClient.invalidateQueries({ queryKey: LEADS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: LEAD_STATS_KEY });
+      toast.success('Transaction removed successfully');
     },
     onError: (error) => toast.error(getErrorMessage(error)),
   });

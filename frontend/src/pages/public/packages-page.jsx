@@ -87,6 +87,15 @@ export function PublicPackagesPage() {
     }
   }, [daysParam, reset]);
 
+  // Sync URL search parameters back to search & selectedCategory state when changed
+  useEffect(() => {
+    setSearch(searchParam);
+  }, [searchParam]);
+
+  useEffect(() => {
+    setSelectedCategory(categoryParam);
+  }, [categoryParam]);
+
   const getBackendCategory = (cat) => {
     if (!cat || cat === 'All Themes') return undefined;
     const lower = cat.toLowerCase();
@@ -148,7 +157,6 @@ export function PublicPackagesPage() {
   const queryParams = getQueryParams();
 
   const { data, isLoading } = usePackages({
-    status: 'PUBLISHED',
     search: queryParams.search,
     category: queryParams.category,
   });

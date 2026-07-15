@@ -9,6 +9,7 @@ import leadRoutes from './lead.routes.js';
 import packageRoutes from './package.routes.js';
 import vendorRoutes from './vendor.routes.js';
 import uiSettingRoutes from './ui-setting.routes.js';
+import employeeRoutes from './employee.routes.js';
 
 const router = Router();
 
@@ -22,5 +23,6 @@ router.use('/leads', leadRoutes);
 router.use('/packages', packageRoutes);
 router.use('/vendors', vendorRoutes);
 router.use('/ui-settings', uiSettingRoutes);
+router.use('/employees', employeeRoutes);
 
 export default router;

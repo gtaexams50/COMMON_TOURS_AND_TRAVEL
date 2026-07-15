@@ -84,8 +84,8 @@ export function PublicRegionDetailPage() {
   const navigate = useNavigate();
   const region = regionData[regionId] || regionData['north-india'];
 
-  // Fetch published packages for slider
-  const { data: packagesData, isLoading } = usePackages({ status: 'PUBLISHED' });
+  // Fetch packages for slider
+  const { data: packagesData, isLoading } = usePackages({});
   const allPackages = packagesData?.packages || [];
 
   // Filter packages that match any keyword for this region

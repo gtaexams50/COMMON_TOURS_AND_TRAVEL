@@ -7,7 +7,7 @@ export function AdminAccountsPage() {
     <PageShell>
       <PageHeader
         title="Admin Accounts"
-        description="Create and manage Admin users for the travel CRM. Developers cannot access Admin routes."
+        description="Create and manage Admin users for the travel platform. Developers cannot access Admin routes."
       />
 
       <div className="grid gap-6 lg:grid-cols-2">

@@ -38,6 +38,7 @@ export function useAuth() {
     isAuthenticated: Boolean(query.data),
     isDeveloper: query.data?.role === 'DEVELOPER',
     isAdmin: query.data?.role === 'ADMIN',
+    isEmployee: query.data?.role === 'EMPLOYEE',
     refetch: query.refetch,
     logout,
     error: query.error,

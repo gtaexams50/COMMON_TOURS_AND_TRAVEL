@@ -1,5 +1,22 @@
 import { UiSetting } from '../models/ui-setting.model.js';
 import { logger } from '../utils/logger.js';
+import { cloudinary, isCloudinaryConfigured } from '../config/cloudinary.js';
+
+const uploadBufferToCloudinary = (fileBuffer, folder = 'fleet') => {
+  return new Promise((resolve, reject) => {
+    if (!isCloudinaryConfigured) {
+      return reject(new Error('Cloudinary credentials are not set in environment variables.'));
+    }
+    const uploadStream = cloudinary.uploader.upload_stream(
+      { folder },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result.secure_url);
+      }
+    );
+    uploadStream.end(fileBuffer);
+  });
+};
 
 // Default static values to initialize the DB if settings don't exist
 const DEFAULT_UI_SETTINGS = {
@@ -179,6 +196,18 @@ const DEFAULT_UI_SETTINGS = {
           'Lonavala Hill Station'
         ]
       }
+    ],
+    topTours: [
+      'Golden Triangle Tour',
+      'Amazing Kashi Tour',
+      'Kerala Backwaters & Munnar',
+      'Goa Sun-Kissed Beaches',
+      'Kashmir Paradise Valleys',
+      'Himachal Manali Splendors',
+      'Meghalaya Living Root Bridge',
+      'Char Dham Yatra',
+      'Tirupati veda Darshan',
+      'Nepal Tour Special'
     ]
   }
 };
@@ -189,6 +218,11 @@ export const getUiSettings = async (req, res) => {
     if (!settings) {
       logger.info('UI settings not found. Auto-seeding default settings...');
       settings = await UiSetting.create(DEFAULT_UI_SETTINGS);
+    } else if (!settings.value.topTours || settings.value.topTours.length === 0) {
+      logger.info('Auto-migrating topTours list to existing UI settings...');
+      settings.value.topTours = DEFAULT_UI_SETTINGS.value.topTours;
+      settings.markModified('value');
+      await settings.save();
     }
     return res.status(200).json({
       success: true,
@@ -207,6 +241,12 @@ export const getUiSettings = async (req, res) => {
 export const updateUiSettings = async (req, res) => {
   try {
     const updatedValue = req.body;
+    if (updatedValue.topTours && updatedValue.topTours.length > 10) {
+      return res.status(400).json({
+        success: false,
+        message: 'You can configure at most 10 places in the Top Tours list.',
+      });
+    }
     let settings = await UiSetting.findOne({ key: 'user-ui' });
     if (!settings) {
       settings = new UiSetting({ key: 'user-ui', value: updatedValue });
@@ -229,6 +269,73 @@ export const updateUiSettings = async (req, res) => {
       success: false,
       message: 'Failed to update UI settings',
       error: error.message,
+    });
+  }
+};
+
+export const uploadFleetImage = async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, message: 'Please upload an image file' });
+  }
+
+  try {
+    const url = await uploadBufferToCloudinary(req.file.buffer);
+    return res.status(200).json({
+      success: true,
+      message: 'Image uploaded successfully to Cloudinary',
+      data: { url },
+    });
+  } catch (error) {
+    logger.error('Error uploading image to Cloudinary:', error);
+    return res.status(500).json({
+      success: false,
+      message: `Failed to upload to Cloudinary: ${error.message}`,
+    });
+  }
+};
+
+export const deleteFleetImage = async (req, res) => {
+  const { url } = req.body;
+  if (!url) {
+    return res.status(400).json({ success: false, message: 'Image URL is required' });
+  }
+
+  try {
+    // Check if it's a Cloudinary URL or local static URL
+    if (url.startsWith('/images/')) {
+      logger.info(`Requested deletion of static asset path: ${url} (skipped actual delete from disk)`);
+      return res.status(200).json({
+        success: true,
+        message: 'Static image path reference removed',
+      });
+    }
+
+    const parts = url.split('/upload/');
+    if (parts.length < 2) {
+      return res.status(400).json({ success: false, message: 'Invalid Cloudinary URL format' });
+    }
+    const pathParts = parts[1].split('/');
+    let startIdx = 0;
+    if (pathParts[0].startsWith('v') && /^\d+$/.test(pathParts[0].substring(1))) {
+      startIdx = 1;
+    }
+    const fileWithExt = pathParts.slice(startIdx).join('/');
+    const publicId = fileWithExt.substring(0, fileWithExt.lastIndexOf('.'));
+
+    if (isCloudinaryConfigured) {
+      await cloudinary.uploader.destroy(publicId);
+      logger.info(`Deleted image ${publicId} from Cloudinary`);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Image deleted successfully from Cloudinary',
+    });
+  } catch (error) {
+    logger.error('Error deleting image from Cloudinary:', error);
+    return res.status(500).json({
+      success: false,
+      message: `Failed to delete from Cloudinary: ${error.message}`,
     });
   }
 };

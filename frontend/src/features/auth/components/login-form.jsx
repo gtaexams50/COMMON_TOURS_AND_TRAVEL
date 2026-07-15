@@ -30,7 +30,7 @@ export function LoginForm() {
     <Card className="w-full max-w-md border-border/60 shadow-lg">
       <CardHeader className="space-y-2 text-center">
         <CardTitle className="text-2xl font-semibold tracking-tight">Sign in</CardTitle>
-        <CardDescription>Access your Tours & Travel CRM workspace</CardDescription>
+        <CardDescription>Access your Tours & Travel workspace</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

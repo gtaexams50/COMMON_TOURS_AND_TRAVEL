@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Phone, Mail, MapPin, MessageSquare, Menu, X, ArrowUp, Briefcase, ChevronDown, Search } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/config/api';
 import { useAuth } from '@/features/auth/hooks/use-auth';
@@ -21,8 +21,8 @@ export function PublicLayout() {
 
   const navigate = useNavigate();
 
-  // Load published packages for live auto-suggestions
-  const { data: packagesData } = usePackages({ status: 'PUBLISHED' });
+  // Load packages for live auto-suggestions
+  const { data: packagesData } = usePackages({});
   const allPackages = packagesData?.packages || [];
   // Fetch dynamic UI configuration settings
   const { data: uiSettings } = useQuery({
@@ -78,23 +78,20 @@ export function PublicLayout() {
   const formattedPhone = '917559336716';
   const whatsappMsg = encodeURIComponent('Hello, I am interested in planning a customized trip package. Please connect with me.');
 
+  const dynamicTopTours = useMemo(() => {
+    const list = uiSettings?.topTours || [];
+    return list.map((tourName) => ({
+      label: tourName,
+      to: `/packages?search=${encodeURIComponent(tourName)}`,
+    }));
+  }, [uiSettings]);
+
   const navItems = [
     { label: 'Home', to: '/' },
     { label: 'India Tours', to: '/packages' },
     {
       label: 'Top 10 Tours', to: '#',
-      children: [
-        { label: 'Golden Triangle Tour', to: '/packages' },
-        { label: 'Amazing Kashi Tour', to: '/packages?category=Kashi' },
-        { label: 'Kerala Backwaters & Munnar', to: '/packages?category=Kerala' },
-        { label: 'Goa Sun-Kissed Beaches', to: '/packages?category=Goa' },
-        { label: 'Kashmir Paradise Valleys', to: '/packages?category=Kashmir' },
-        { label: 'Himachal Manali Splendors', to: '/packages?category=Himachal' },
-        { label: 'Meghalaya Living Root Bridge', to: '/packages?category=Meghalaya' },
-        { label: 'Char Dham Yatra', to: '/packages?category=CharDham' },
-        { label: 'Tirupati veda Darshan', to: '/packages?category=Tirupati' },
-        { label: 'Nepal Tour Special', to: '/packages?category=Nepal' },
-      ],
+      children: dynamicTopTours,
     },
     {
       label: 'Destinations', to: '#',
@@ -263,7 +260,7 @@ export function PublicLayout() {
                     <Button asChild size="sm" className="gap-1.5" style={{ background: '#166534' }}>
                       <Link to={user.role === 'DEVELOPER' ? '/developer/dashboard' : '/dashboard'}>
                         <Briefcase className="h-3.5 w-3.5" />
-                        CRM
+                        Dashboard
                       </Link>
                     </Button>
                     <Button variant="outline" size="sm" onClick={logout}>Log Out</Button>

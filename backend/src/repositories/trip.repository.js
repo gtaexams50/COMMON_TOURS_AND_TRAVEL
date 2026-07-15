@@ -8,7 +8,15 @@ export const tripRepository = {
     const query = {};
 
     if (filters.status) {
-      query.status = filters.status;
+      if (filters.status === 'active') {
+        query.status = { $nin: ['CLOSED', 'CANCELLED', 'ARCHIVED'] };
+      } else {
+        query.status = filters.status;
+      }
+    }
+    if (filters.paymentPending === 'true' || filters.paymentPending === true) {
+      query.status = { $nin: ['CANCELLED', 'ARCHIVED'] };
+      query.$expr = { $gt: ['$totalPrice', '$totalPaid'] };
     }
     if (filters.customerId) {
       query.customerId = filters.customerId;
@@ -127,5 +135,42 @@ export const tripRepository = {
 
   async countTotal() {
     return Trip.countDocuments();
+  },
+
+  /**
+   * getDashboardStats — trip KPIs for the admin dashboard.
+   * @param {Date} [from] - filter createdAt >= from
+   * @param {Date} [to]   - filter createdAt <= to
+   */
+  async getDashboardStats({ from, to } = {}) {
+    const dateFilter = {};
+    if (from || to) {
+      dateFilter.createdAt = {};
+      if (from) dateFilter.createdAt.$gte = new Date(from);
+      if (to) {
+        const toEnd = new Date(to);
+        toEnd.setHours(23, 59, 59, 999);
+        dateFilter.createdAt.$lte = toEnd;
+      }
+    }
+
+    const activeStatuses = ['PLANNING', 'VENDOR_DISCUSSION', 'QUOTE_READY', 'WAITING_PAYMENT', 'CONFIRMED', 'TRAVEL_STARTED'];
+
+    const [totalTrips, pendingTrips, paymentPendingCount] = await Promise.all([
+      // Total trips in the date window
+      Trip.countDocuments({ ...dateFilter }),
+
+      // Pending = not closed / cancelled / archived
+      Trip.countDocuments({ ...dateFilter, status: { $nin: ['CLOSED', 'CANCELLED', 'ARCHIVED'] } }),
+
+      // Payment pending: totalPrice > totalPaid (excludes cancelled/archived)
+      Trip.countDocuments({
+        ...dateFilter,
+        status: { $nin: ['CANCELLED', 'ARCHIVED'] },
+        $expr: { $gt: ['$totalPrice', '$totalPaid'] },
+      }),
+    ]);
+
+    return { totalTrips, pendingTrips, paymentPendingCount };
   },
 };

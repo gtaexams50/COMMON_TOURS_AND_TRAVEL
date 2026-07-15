@@ -17,3 +17,4 @@ export const requireRole = (...allowedRoles) => {
 
 export const requireDeveloper = requireRole(ROLES.DEVELOPER);
 export const requireAdmin = requireRole(ROLES.ADMIN);
+export const requireAdminOrEmployee = requireRole(ROLES.ADMIN, ROLES.EMPLOYEE);

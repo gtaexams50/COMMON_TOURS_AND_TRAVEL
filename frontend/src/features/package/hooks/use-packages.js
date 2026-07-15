@@ -65,22 +65,7 @@ export function useDuplicatePackage() {
     mutationFn: (id) => packageApi.duplicate(id),
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: PACKAGES_QUERY_KEY });
-      toast.success(`Duplicated successfully as DRAFT: ${response.data.data.package.name}`);
-    },
-    onError: (error) => {
-      toast.error(getErrorMessage(error));
-    },
-  });
-}
-
-export function useArchivePackage() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (id) => packageApi.archive(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: PACKAGES_QUERY_KEY });
-      toast.success('Package archived successfully');
+      toast.success(`Duplicated successfully: ${response.data.data.package.name}`);
     },
     onError: (error) => {
       toast.error(getErrorMessage(error));

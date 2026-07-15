@@ -217,7 +217,7 @@ export function PublicHomePage() {
   const wrapperRef = useRef(null);
 
   // Fetch dynamic packages from database
-  const { data: packagesData } = usePackages({ status: 'PUBLISHED' });
+  const { data: packagesData } = usePackages({});
   const dbPackages = packagesData?.packages || [];
 
   // Fetch dynamic UI configuration settings

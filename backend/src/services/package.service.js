@@ -110,23 +110,10 @@ export const packageService = {
       ...plainPkg,
       name: duplicatedName,
       slug,
-      status: 'DRAFT',
       createdBy: userId,
     };
 
     return packageRepository.create(duplicatedData);
-  },
-
-  /**
-   * Archive package template (soft delete from public views).
-   */
-  async archivePackage(id, userId) {
-    const pkg = await packageRepository.findById(id);
-    if (!pkg) {
-      throw ApiError.notFound('Package template not found');
-    }
-
-    return packageRepository.updateById(id, { status: 'ARCHIVED' });
   },
 
   /**

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Search, Plus, MapPin, Copy, Calendar, Eye, Pencil, Trash2, Archive, Globe } from 'lucide-react';
+import { Search, Plus, MapPin, Copy, Calendar, Eye, Pencil, Trash2, Globe } from 'lucide-react';
 import { PageHeader, PageShell } from '@/components/common/page-header';
-import { usePackages, useDuplicatePackage, useArchivePackage, useDeletePackage } from '@/features/package/hooks/use-packages';
+import { usePackages, useDuplicatePackage, useDeletePackage } from '@/features/package/hooks/use-packages';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,7 +34,6 @@ export function PackagesPage() {
 
   const { data, isLoading } = usePackages(filters);
   const duplicatePackage = useDuplicatePackage();
-  const archivePackage = useArchivePackage();
   const deletePackage = useDeletePackage();
 
   const packages = data?.packages || [];
@@ -52,16 +51,14 @@ export function PackagesPage() {
     duplicatePackage.mutate(id);
   };
 
-  const handleArchive = (id) => {
-    if (confirm('Archive this package template? This hides it from marketing pages.')) {
-      archivePackage.mutate(id);
-    }
-  };
-
   const handleDelete = (id) => {
     if (confirm('Permanently delete this package template? This cannot be undone.')) {
       deletePackage.mutate(id);
     }
+  };
+
+  const onPageChange = (page) => {
+    setFilters((prev) => ({ ...prev, page }));
   };
 
   return (
@@ -139,11 +136,6 @@ export function PackagesPage() {
                         {pkg.category}
                       </Badge>
                     </span>
-                    <span className="absolute right-3 top-3">
-                      <Badge variant={pkg.status === 'PUBLISHED' ? 'success' : 'outline'} className={pkg.status === 'PUBLISHED' ? '' : 'bg-black/60 text-white border-0'}>
-                        {pkg.status}
-                      </Badge>
-                    </span>
                   </div>
 
                   <CardContent className="p-4 flex-1 flex flex-col justify-between">
@@ -182,10 +174,6 @@ export function PackagesPage() {
                               Duplicate
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem onClick={() => handleArchive(pkg._id)} className="text-amber-600">
-                              <Archive className="mr-2 h-4 w-4" />
-                              Archive
-                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleDelete(pkg._id)} className="text-destructive">
                               <Trash2 className="mr-2 h-4 w-4" />
                               Delete

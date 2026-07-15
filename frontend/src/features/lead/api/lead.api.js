@@ -3,7 +3,9 @@ import { api } from '@/config/api';
 export const leadApi = {
   // List & stats
   getAll: (params) => api.get('/leads', { params }),
-  getStats: () => api.get('/leads/stats'),
+  getStats: (params) => api.get('/leads/stats', { params }),
+  getCoupons: () => api.get('/leads/coupons'),
+  getFinanceReports: (params) => api.get('/leads/finance-reports', { params }),
   getById: (id) => api.get(`/leads/${id}`),
 
   // Lead CRUD
@@ -30,4 +32,9 @@ export const leadApi = {
 
   // Payments
   updatePayment: (id, data) => api.patch(`/leads/${id}/payment`, data),
+
+  // Transactions
+  addTransaction: (id, data) => api.post(`/leads/${id}/transactions`, data),
+  updateTransaction: (id, transactionId, data) => api.patch(`/leads/${id}/transactions/${transactionId}`, data),
+  deleteTransaction: (id, transactionId) => api.delete(`/leads/${id}/transactions/${transactionId}`),
 };
